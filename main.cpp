@@ -1,5 +1,4 @@
 #include "raylib.h"
-
 #include "raymath.h"
 
 
@@ -19,6 +18,7 @@
 #define BOTTOM_HEIGHT    0.5f
 
 #define NORMALIZE_INPUT  0
+#define MAXIMUM_ENEMIES  20
 
 typedef struct {
     Vector3 position;
@@ -42,6 +42,31 @@ static void UpdateCameraFPS(Camera *camera);
 static void UpdateBody(Body *body, float rot, char side, char forward, bool jumpPressed, bool crouchHold);
 
 
+class Enemy{
+    public:
+        Vector3 position;
+        Vector3 direction;
+        float speed = 10.0f;
+        Vector3 size = {2,2,2};
+    Enemy() {
+    position = {0, 0, 0};
+    }
+    Enemy(Vector3 Nposition){
+        this->position = Nposition;
+        this->position.y = 0.0f + (this->size.y/2);
+    }
+    void MoveTowardsPlayer(Vector3 playerPosition){
+        Vector3 direction = Vector3Subtract(playerPosition,this->position);
+        this -> direction = Vector3Normalize(direction);
+        float dt = GetFrameTime();
+        this->position.x += this->direction.x * this->speed * dt;
+        this->position.z += this->direction.z * this->speed *dt;
+
+    }
+
+};
+
+Enemy enemies[MAXIMUM_ENEMIES];
 int main(void)
 {
    
@@ -66,14 +91,20 @@ int main(void)
     DisableCursor(); 
 
     SetTargetFPS(60);
+    for(int i = 0; i < MAXIMUM_ENEMIES; i++){
+        float x = GetRandomValue(-125,125);
+        float z = GetRandomValue(-125,125);
+        Enemy newEnemy((Vector3){x,0,z});
+        enemies[i] = newEnemy;
+    }
 
     // Main game loop
     while (!WindowShouldClose()) 
     {
         Vector2 mouseDelta = GetMouseDelta();
         lookRotation.x -= mouseDelta.x*sensitivity.x;
-        lookRotation.y += mouseDelta.y*sensitivity.y;
-
+        lookRotation.y += mouseDelta.y*sensitivity.y;        
+        
         char sideway = (IsKeyDown(KEY_D) - IsKeyDown(KEY_A));
         char forward = (IsKeyDown(KEY_W) - IsKeyDown(KEY_S));
         bool crouching = IsKeyDown(KEY_LEFT_CONTROL);
@@ -101,6 +132,9 @@ int main(void)
 
         lean.x = Lerp(lean.x, sideway*0.02f, 10.0f*delta);
         lean.y = Lerp(lean.y, forward*0.015f, 10.0f*delta);
+        for(int i = 0;i<MAXIMUM_ENEMIES;i++){
+            enemies[i].MoveTowardsPlayer(player.position);
+        }
 
         UpdateCameraFPS(&camera);
         
@@ -244,6 +278,9 @@ static void DrawLevel(void)
 
     const Vector3 towerSize = (Vector3){ 16.0f, 32.0f, 16.0f };
     const Color towerColor = (Color){ 150, 200, 200, 255 };
+    for(int i = 0; i < MAXIMUM_ENEMIES;i++){
+        DrawCubeV(enemies[i].position,enemies[i].size,RED);
+    }
 
     Vector3 towerPos = (Vector3){ 16.0f, 16.0f, 16.0f };
     DrawCubeV(towerPos, towerSize, towerColor);
