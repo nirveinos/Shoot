@@ -27,13 +27,14 @@ typedef struct {
     Vector3 dir;
     bool isGrounded;
     bool isAlive = true;
-    int HP = 100;
+    float HP = 100;
     float size = 2.0f;
 } Body;
 
 static Vector2 sensitivity = { 0.001f, 0.001f };
-
-static Body player = { 0 };
+int enemyCount = 0;
+int level = 1;
+static Body player;
 static Vector2 lookRotation = { 0 };
 static float headTimer = 0.0f;
 static float walkLerp = 0.0f;
@@ -44,7 +45,6 @@ static Vector2 lean = { 0 };
 static void DrawLevel(void);
 static void UpdateCameraFPS(Camera *camera);
 static void UpdateBody(Body *body, float rot, char side, char forward, bool jumpPressed, bool crouchHold);
-
 
 class Bullet {
 public:
@@ -71,7 +71,7 @@ class Enemy{
         Vector3 direction;
         float speed = 10.0f;
         Vector3 size = {2,2,2};
-        bool alive = true;
+        bool alive = false;
     Enemy() {
     position = {0, 0, 0};
     }
@@ -115,17 +115,31 @@ int main(void)
     DisableCursor(); 
 
     SetTargetFPS(60);
-    for(int i = 0; i < MAXIMUM_ENEMIES; i++){
-        float x = GetRandomValue(-124,125);
-        float z = GetRandomValue(-125,125);
-        Enemy newEnemy((Vector3){x,0,z});
-        enemies[i] = newEnemy;
-    }
 
     // Main game loop
     while (!WindowShouldClose()) 
     {
         if (player.isAlive){
+            if (enemyCount == 0) {
+                int levelEnemyCount = 5 + (2 * level);
+                float levelSpeed = 10.0f + (2.0f * level);
+
+                if (levelEnemyCount > MAXIMUM_ENEMIES)
+                    levelEnemyCount = MAXIMUM_ENEMIES;
+
+                for (int i = 0; i < levelEnemyCount; i++) {
+                    float x = (float)GetRandomValue(-125, 125);
+                    float z = (float)GetRandomValue(-125, 125);
+
+                    Enemy newEnemy((Vector3){x, 0, z});
+                    newEnemy.speed = levelSpeed;
+                    newEnemy.alive = true;
+                    enemies[i] = newEnemy;
+                    
+                }
+
+                enemyCount = levelEnemyCount;
+            }
             Vector2 mouseDelta = GetMouseDelta();
             lookRotation.x -= mouseDelta.x*sensitivity.x;
             lookRotation.y += mouseDelta.y*sensitivity.y;        
@@ -232,6 +246,10 @@ int main(void)
                                 if(CheckCollisionBoxSphere(enemyBox,bullets[i].position,bullets[i].radius)){
                                     enemy.alive = false;
                                     bullets[i].active = false;
+                                    enemyCount --;
+                                    if (enemyCount == 0){
+                                        level ++;
+                                    }
                                 }
                             }
                             
@@ -264,7 +282,9 @@ int main(void)
                 
                 EndMode3D();
             DrawCircle(GetScreenWidth()/2, GetScreenHeight()/2, 4, BLACK); // Crosshair
-            DrawText(TextFormat("Health:%d",player.HP), 20, 20, 24, GREEN);
+            DrawText(TextFormat("Health:%.0f",player.HP), 20, 20, 24, GREEN);
+            DrawText(TextFormat("Enemies Left:%d",enemyCount), 20, 40, 24, BLACK);
+            DrawText(TextFormat("LEVEL:%d",level), 20, 60, 24, BLACK);
             EndDrawing();
                 }   
         else{
