@@ -128,8 +128,14 @@ int main(void)
                     levelEnemyCount = MAXIMUM_ENEMIES;
 
                 for (int i = 0; i < levelEnemyCount; i++) {
-                    float x = (float)GetRandomValue(-125, 125);
-                    float z = (float)GetRandomValue(-125, 125);
+                    float x,z;
+                    do {
+                        x = (float)GetRandomValue(-125, 125);
+                        z = (float)GetRandomValue(-125, 125);
+                    } while (
+                        fabsf(player.position.x - x) <= 20 ||
+                        fabsf(player.position.z - z) <= 20
+                    );
 
                     Enemy newEnemy((Vector3){x, 0, z});
                     newEnemy.speed = levelSpeed;
