@@ -104,11 +104,18 @@ class Button{
         Rectangle rect;
         std::string string;
         Vector2 textPos;
+        Color color = BLUE;
 
     Button(int x, int y,int width,int height,std::string text){
         this -> rect = Rectangle {x,y,width,height};
         this -> string = text;
         this ->textPos = (Vector2){x + 10,y+10};
+    }
+    Button(int x, int y,int width,int height,std::string text,Color colour){
+        this -> rect = Rectangle {x,y,width,height};
+        this -> string = text;
+        this ->textPos = (Vector2){x + 10,y+10};
+        this ->color = colour;
     }
 
     bool checkPressed(Vector2 mousePosition){
@@ -117,7 +124,7 @@ class Button{
     }
 
     void Draw(void){
-        DrawRectangleRec(this->rect,BLUE);
+        DrawRectangleRec(this->rect,this->color);
         DrawText(this->string.c_str(),(int)textPos.x,(int)textPos.y,24,WHITE);
 
     }
@@ -536,9 +543,12 @@ static void DrawLevel(void)
 }
 
 void ShowLevelUpgrades(Body *player){
-    Button incSpeed(50, 50, 200, 100, "20\% speed increase");
+    Button incSpeed(50, 50, 200, 100, "20\% speed \nincrease");
     Button incMag(300, 50, 200, 100, "+2 mag increase");
     Button decRel(550, 50, 200, 100, "30% reload decrease");
+    if (player->magSize >= MAXIMUM_BULLETS){
+        incMag.color = GRAY;
+    }
     incSpeed.Draw();
     incMag.Draw();
     decRel.Draw();
@@ -547,7 +557,7 @@ void ShowLevelUpgrades(Body *player){
         player->maxSpeed += player->maxSpeed*0.2f;
         levelUp = false;
     }
-    else if(incMag.checkPressed(mousePos)){
+    else if(incMag.checkPressed(mousePos) && (player->magSize < MAXIMUM_BULLETS)){
         player->magSize += 2;
         levelUp = false;
     }
