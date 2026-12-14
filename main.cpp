@@ -1,9 +1,8 @@
 #include "raylib.h"
 #include "raymath.h"
-
+#include <iostream>
 
 #define GRAVITY         32.0f
-#define MAX_SPEED       20.0f
 #define CROUCH_SPEED     5.0f
 #define JUMP_FORCE      12.0f
 #define MAX_ACCEL      150.0f
@@ -25,15 +24,24 @@ typedef struct {
     Vector3 position;
     Vector3 velocity;
     Vector3 dir;
+    float maxSpeed = 20.0f;
     bool isGrounded;
     bool isAlive = true;
     float HP = 100;
     float size = 2.0f;
+    int magSize = 10;
+    float reloadTime = 5.0f;
+    float maxReloadTime = 5.0f;
 } Body;
 
 static Vector2 sensitivity = { 0.001f, 0.001f };
 int enemyCount = 0;
 int level = 1;
+int bulletsShot = 0;
+bool gunDown = false;
+bool levelUp = false;
+bool wasLevelUp = false;
+
 static Body player;
 static Vector2 lookRotation = { 0 };
 static float headTimer = 0.0f;
@@ -45,6 +53,7 @@ static Vector2 lean = { 0 };
 static void DrawLevel(void);
 static void UpdateCameraFPS(Camera *camera);
 static void UpdateBody(Body *body, float rot, char side, char forward, bool jumpPressed, bool crouchHold);
+void ShowLevelUpgrades(Body *player);
 
 class Bullet {
 public:
@@ -90,6 +99,29 @@ class Enemy{
 
 };
 
+class Button{
+    public:
+        Rectangle rect;
+        std::string string;
+        Vector2 textPos;
+
+    Button(int x, int y,int width,int height,std::string text){
+        this -> rect = Rectangle {x,y,width,height};
+        this -> string = text;
+        this ->textPos = (Vector2){x + 10,y+10};
+    }
+
+    bool checkPressed(Vector2 mousePosition){
+        return CheckCollisionPointRec(mousePosition, this->rect)
+        && IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
+    }
+
+    void Draw(void){
+        DrawRectangleRec(this->rect,BLUE);
+        DrawText(this->string.c_str(),(int)textPos.x,(int)textPos.y,24,WHITE);
+
+    }
+};
 Enemy enemies[MAXIMUM_ENEMIES];
 Bullet bullets[MAXIMUM_BULLETS];
 int main(void)
@@ -111,15 +143,26 @@ int main(void)
     };
 
     UpdateCameraFPS(&camera);
-
-    DisableCursor(); 
-
+    DisableCursor();
     SetTargetFPS(60);
 
     // Main game loop
     while (!WindowShouldClose()) 
+       
     {
-        if (player.isAlive){
+        if (levelUp && !wasLevelUp)
+         {
+            EnableCursor();
+            wasLevelUp = true;
+        }
+    else if (!levelUp && wasLevelUp)
+        {
+            DisableCursor();
+            wasLevelUp = false;
+        }
+        BeginDrawing();
+        ClearBackground(RAYWHITE);
+        if (player.isAlive && !levelUp){
             if (enemyCount == 0) {
                 int levelEnemyCount = 5 + (2 * level);
                 float levelSpeed = 10.0f + (2.0f * level);
@@ -170,14 +213,35 @@ int main(void)
             char sideway = (IsKeyDown(KEY_D) - IsKeyDown(KEY_A));
             char forward = (IsKeyDown(KEY_W) - IsKeyDown(KEY_S));
             bool crouching = IsKeyDown(KEY_LEFT_CONTROL);
+            float delta = GetFrameTime();
+
             if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-                for (int i = 0; i < MAXIMUM_BULLETS; i++) {
-                    if (!bullets[i].active) {
-                        bullets[i].direction = Vector3Normalize(Vector3Subtract(camera.target, camera.position));
-                        bullets[i].position = Vector3Add(gunPosition,Vector3Scale(bullets[i].direction, 1.0f));
-                        bullets[i].active = true;
-                        break;
+                
+                for (int i = 0; i < player.magSize; i++) {
+                    if (bulletsShot != player.magSize){
+                        if (!bullets[i].active) {
+                            bullets[i].direction = Vector3Normalize(Vector3Subtract(camera.target, camera.position));
+                            bullets[i].position = Vector3Add(gunPosition,Vector3Scale(bullets[i].direction, 1.0f));
+                            bullets[i].active = true;
+                            bulletsShot++;
+                            break;
+                        }
                     }
+                    else{
+                        gunDown = true;
+                        }
+
+                }
+                
+            }
+            if (bulletsShot == player.magSize){
+                if (player.reloadTime > 0){
+                    player.reloadTime -= delta;
+                }
+                else{
+                    player.reloadTime = player.maxReloadTime;
+                    bulletsShot = 0;
+                    gunDown = false;
                 }
             }
             UpdateBody(&player, lookRotation.x, sideway, forward, IsKeyPressed(KEY_SPACE), crouching);
@@ -194,7 +258,7 @@ int main(void)
                 player.position.z + player.size  
             }
             };
-            float delta = GetFrameTime();
+            
             headLerp = Lerp(headLerp, (crouching ? CROUCH_HEIGHT : STAND_HEIGHT), 20.0f*delta);
             camera.position = (Vector3){
                 player.position.x,
@@ -219,7 +283,7 @@ int main(void)
             for(int i = 0;i<MAXIMUM_ENEMIES;i++){
                 enemies[i].MoveTowardsPlayer(player.position);
             }
-            for(int i = 0; i < MAXIMUM_BULLETS; i++){
+            for(int i = 0; i < player.magSize; i++){
                     if(bullets[i].active){
                         Bullet& current_bullet = bullets[i];
                         if(current_bullet.position.y < 0 ||current_bullet.position.y > 30 ||current_bullet.position.x < -125 || current_bullet.position.x > 125 ||current_bullet.position.z < -125 ||current_bullet.position.z > 125){
@@ -247,7 +311,7 @@ int main(void)
                         enemy.position.z + enemy.size.z / 2
                         }
                             };
-                        for(int i = 0; i < MAXIMUM_BULLETS; i++){
+                        for(int i = 0; i < player.magSize; i++){
                             if (bullets[i].active){
                                 if(CheckCollisionBoxSphere(enemyBox,bullets[i].position,bullets[i].radius)){
                                     enemy.alive = false;
@@ -255,6 +319,7 @@ int main(void)
                                     enemyCount --;
                                     if (enemyCount == 0){
                                         level ++;
+                                        levelUp = true;
                                     }
                                 }
                             }
@@ -270,14 +335,12 @@ int main(void)
                 }
 
             UpdateCameraFPS(&camera);
-            
-            BeginDrawing();
 
-                ClearBackground(RAYWHITE);
 
                 BeginMode3D(camera);
                     DrawLevel();
-                    DrawModelEx(
+                    if(!gunDown){
+                        DrawModelEx(
                         gunModel,
                         gunPosition,
                         rotationAxis,
@@ -285,24 +348,36 @@ int main(void)
                         (Vector3){ 1.0f, 1.0f, 1.0f },
                         DARKGRAY
                     );
+                    }
+                    
                 
                 EndMode3D();
             DrawCircle(GetScreenWidth()/2, GetScreenHeight()/2, 4, BLACK); // Crosshair
             DrawText(TextFormat("Health:%.0f",player.HP), 20, 20, 24, GREEN);
             DrawText(TextFormat("Enemies Left:%d",enemyCount), 20, 40, 24, BLACK);
             DrawText(TextFormat("LEVEL:%d",level), 20, 60, 24, BLACK);
-            EndDrawing();
+            if (player.reloadTime != player.maxReloadTime){
+                DrawText(TextFormat("RELOADING:%.0f",(player.reloadTime)), 20, 80, 24, BLACK);
+            }
+            else{
+                DrawText(TextFormat("AMMO LEFT:%d",(player.magSize - bulletsShot)), 20, 80, 24, BLACK);
+            }
+            
                 }   
-        else{
-            break;
+        else if (player.isAlive && levelUp){
+            ShowLevelUpgrades(&player);
         }
+        else{
+            DrawText("Game over",300,200,30,RED);
+        }
+        EndDrawing();
     
     }
     UnloadModel(gunModel);
     CloseWindow();
     return 0;
 }
-
+//Update the player body
 
 void UpdateBody(Body *body, float rot, char side, char forward, bool jumpPressed, bool crouchHold)
 {
@@ -334,12 +409,12 @@ void UpdateBody(Body *body, float rot, char side, char forward, bool jumpPressed
     Vector3 hvel = (Vector3){ body->velocity.x*decel, 0.0f, body->velocity.z*decel };
 
     float hvelLength = Vector3Length(hvel); // Magnitude
-    if (hvelLength < (MAX_SPEED*0.01f)) hvel = (Vector3){ 0 };
+    if (hvelLength < (body->maxSpeed*0.01f)) hvel = (Vector3){ 0 };
 
     // This is what creates strafing
     float speed = Vector3DotProduct(hvel, body->dir);
 
-    float maxSpeed = (crouchHold? CROUCH_SPEED : MAX_SPEED);
+    float maxSpeed = (crouchHold? CROUCH_SPEED : body->maxSpeed);
     float accel = Clamp(maxSpeed - speed, 0.f, MAX_ACCEL*delta);
     hvel.x += body->dir.x*accel;
     hvel.z += body->dir.z*accel;
@@ -434,7 +509,7 @@ static void DrawLevel(void)
         DrawCubeV(enemies[i].position,enemies[i].size,RED);
         }
     }
-    for(int i = 0; i < MAXIMUM_BULLETS;i++){
+    for(int i = 0; i < player.magSize;i++){
         if(bullets[i].active){
         DrawSphere(bullets[i].position,bullets[i].radius,GOLD);
         }
@@ -458,4 +533,27 @@ static void DrawLevel(void)
     //DrawCube(player.position,2,headLerp,2,BLACK);
 
     DrawSphere((Vector3){ 300.0f, 300.0f, 0.0f }, 100.0f, (Color){ 255, 0, 0, 255 });
+}
+
+void ShowLevelUpgrades(Body *player){
+    Button incSpeed(50, 50, 200, 100, "20\% speed increase");
+    Button incMag(300, 50, 200, 100, "+2 mag increase");
+    Button decRel(550, 50, 200, 100, "30% reload decrease");
+    incSpeed.Draw();
+    incMag.Draw();
+    decRel.Draw();
+    Vector2 mousePos = GetMousePosition();
+    if(incSpeed.checkPressed(mousePos)){
+        player->maxSpeed += player->maxSpeed*0.2f;
+        levelUp = false;
+    }
+    else if(incMag.checkPressed(mousePos)){
+        player->magSize += 2;
+        levelUp = false;
+    }
+    else if(decRel.checkPressed(mousePos)){
+        player->maxReloadTime -= player->maxReloadTime*0.3f;
+        player->reloadTime = player->maxReloadTime;
+        levelUp = false;
+    }
 }
