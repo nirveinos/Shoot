@@ -56,7 +56,7 @@ Vector2 lean = { 0 };
 float headTimer = 0.0f;
 float walkLerp = 0.0f;
 float headLerp = STAND_HEIGHT;
-
+float enemySepperation = 1.5f;
 
 
 static void DrawLevel(void);
@@ -90,21 +90,85 @@ class Enemy{
         float speed = 10.0f;
         Vector3 size = {2,2,2};
         bool alive = false;
+        BoundingBox hitBox;
+        BoundingBox sepperationBox;
+        Vector3 awaydirection = {0,0,0};
     Enemy() {
     position = {0, 0, 0};
     }
     Enemy(Vector3 Nposition){
         this->position = Nposition;
         this->position.y = 0.0f + (this->size.y/2);
+        this ->hitBox = (BoundingBox){
+                        {
+                        this->position.x - this->size.x / 2,
+                        this->position.y - this->size.y / 2,
+                        this->position.z - this->size.z / 2
+                        },
+                        {
+                        this->position.x + this->size.x / 2,
+                        this->position.y + this->size.y / 2,
+                        this->position.z + this->size.z / 2
+                        }
+                            };
+        this ->sepperationBox = (BoundingBox){
+                        {
+                        this->position.x - (this->size.x + enemySepperation / 2),
+                        this->position.y - (this->size.y + enemySepperation/ 2),
+                        this->position.z - (this->size.z + enemySepperation/ 2)
+                        },
+                        {
+                        this->position.x + (this->size.x + enemySepperation)/ 2,
+                        this->position.y + (this->size.y + enemySepperation)/ 2,
+                        this->position.z + (this->size.z + enemySepperation)/ 2
+                        }
+                            };
     }
-    void MoveTowardsPlayer(Vector3 playerPosition){
-        Vector3 direction = Vector3Subtract(playerPosition,this->position);
-        this -> direction = Vector3Normalize(direction);
-        float dt = GetFrameTime();
-        this->position.x += this->direction.x * this->speed * dt;
-        this->position.z += this->direction.z * this->speed *dt;
+    void MoveTowardsPlayer(Vector3 playerPosition)
+        {
+            float dt = GetFrameTime();
 
-    }
+            Vector3 toPlayer = Vector3Subtract(playerPosition, this->position);
+            toPlayer.y = 0.0f;
+
+            if (Vector3Length(toPlayer) > 0.001f)
+                toPlayer = Vector3Normalize(toPlayer);
+
+            Vector3 moveDirection = Vector3Add(toPlayer, this->awaydirection);
+            moveDirection.y = 0.0f;
+
+            if (Vector3Length(moveDirection) > 0.001f)
+                this->direction = Vector3Normalize(moveDirection);
+
+            this->position.x += this->direction.x * this->speed * dt;
+            this->position.z += this->direction.z * this->speed * dt;
+
+            this->hitBox = (BoundingBox){
+                {
+                    this->position.x - this->size.x / 2,
+                    this->position.y - this->size.y / 2,
+                    this->position.z - this->size.z / 2
+                },
+                {
+                    this->position.x + this->size.x / 2,
+                    this->position.y + this->size.y / 2,
+                    this->position.z + this->size.z / 2
+                }
+            };
+            this ->sepperationBox = (BoundingBox){
+                        {
+                        this->position.x - (this->size.x + enemySepperation / 2),
+                        this->position.y - (this->size.y + enemySepperation/ 2),
+                        this->position.z - (this->size.z + enemySepperation/ 2)
+                        },
+                        {
+                        this->position.x + (this->size.x + enemySepperation)/ 2,
+                        this->position.y + (this->size.y + enemySepperation)/ 2,
+                        this->position.z + (this->size.z + enemySepperation)/ 2
+                        }
+                        };
+        }
+    
 
 };
 
@@ -300,9 +364,7 @@ int main(void)
 
             lean.x = Lerp(lean.x, sideway*0.02f, 10.0f*delta);
             lean.y = Lerp(lean.y, forward*0.015f, 10.0f*delta);
-            for(int i = 0;i<MAXIMUM_ENEMIES;i++){
-                enemies[i].MoveTowardsPlayer(player.position);
-            }
+            
             for(int i = 0; i < player.magSize; i++){
                     if(bullets[i].active){
                         Bullet& current_bullet = bullets[i];
@@ -318,19 +380,9 @@ int main(void)
                 }
             for(int i = 0;i<MAXIMUM_ENEMIES;i++){
                 if(enemies[i].alive){
+                    
                     Enemy& enemy = enemies[i];
-                    BoundingBox enemyBox = {
-                        {
-                        enemy.position.x - enemy.size.x / 2,
-                        enemy.position.y - enemy.size.y / 2,
-                        enemy.position.z - enemy.size.z / 2
-                        },
-                        {
-                        enemy.position.x + enemy.size.x / 2,
-                        enemy.position.y + enemy.size.y / 2,
-                        enemy.position.z + enemy.size.z / 2
-                        }
-                            };
+                    BoundingBox enemyBox = enemy.hitBox;
                         for(int i = 0; i < player.magSize; i++){
                             if (bullets[i].active){
                                 if(CheckCollisionBoxSphere(enemyBox,bullets[i].position,bullets[i].radius)){
@@ -346,13 +398,35 @@ int main(void)
                             
                         }
                         if(CheckCollisionBoxes(playerBox,enemyBox)){
-                            player.HP -= 5*delta;
+                            player.HP -= 2*delta;
                             if (player.HP <= 0){
                                 player.isAlive = false;
                             }
                         }
+                        enemy.awaydirection = (Vector3){0, 0, 0};
+
+                    for (int j = 0; j < MAXIMUM_ENEMIES; j++) {
+                        if (j == i || !enemies[j].alive) {
+                            continue;
+                        }
+
+                        if (CheckCollisionBoxes(enemies[j].sepperationBox, enemy.hitBox)) {
+                            Vector3 away = Vector3Subtract(enemy.position,enemies[j].position);
+
+                            away.y = 0.0f;
+
+                            if (Vector3Length(away) < 0.001f) {
+                                away = (Vector3){1.0f, 0.0f, 0.0f};}
+
+                            away = Vector3Normalize(away);
+
+                            // Accumulate avoidance from every overlapping enemy
+                            enemy.awaydirection = Vector3Add(enemy.awaydirection,Vector3Scale(away, 2.0f));
+                        }
                     }
+                    enemies[i].MoveTowardsPlayer(player.position);
                 }
+            }
             if(!healthbox.isSpawned){
                 if(healthbox.SpawnCounter >= healthbox.SpawnInterval){
                     healthbox.position.x = GetRandomValue(-125,125);
@@ -598,7 +672,7 @@ void ShowLevelUpgrades(Body *player){
     Button incSpeed(50, 50, 200, 100, "20\% speed \nincrease");
     Button incMag(300, 50, 200, 100, "+2 mag increase");
     Button decRel(550, 50, 200, 100, "30% reload \ndecrease");
-    Button incHealth(300,200,200,100,"Increase max \nhealth by 15\%");
+    Button incHealth(50,200,200,100,"Increase max \nhealth by 15\%");
     if (player->magSize >= MAXIMUM_BULLETS){
         incMag.color = GRAY;
     }
