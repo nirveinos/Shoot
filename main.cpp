@@ -20,21 +20,28 @@
 #define MAXIMUM_ENEMIES  20
 #define MAXIMUM_BULLETS  20
 
-typedef struct {
+struct Body{
     Vector3 position;
     Vector3 velocity;
     Vector3 dir;
     float maxSpeed = 20.0f;
     bool isGrounded;
     bool isAlive = true;
-    float HP = 100;
+    float HP = 100.0f;
+    float maxHP = 100.0f;
     float size = 2.0f;
     int magSize = 10;
     float reloadTime = 5.0f;
     float maxReloadTime = 5.0f;
-} Body;
+};
 
-static Vector2 sensitivity = { 0.001f, 0.001f };
+struct HealthBox{
+    bool isSpawned = false;
+    float SpawnCounter = 0.0f;
+    float SpawnInterval = 10.0f;
+    Vector3 position = {0, 1, 0};
+};
+Vector2 sensitivity = { 0.001f, 0.001f };
 int enemyCount = 0;
 int level = 1;
 int bulletsShot = 0;
@@ -42,12 +49,14 @@ bool gunDown = false;
 bool levelUp = false;
 bool wasLevelUp = false;
 
-static Body player;
-static Vector2 lookRotation = { 0 };
-static float headTimer = 0.0f;
-static float walkLerp = 0.0f;
-static float headLerp = STAND_HEIGHT;
-static Vector2 lean = { 0 };
+HealthBox healthbox;
+Body player;
+Vector2 lookRotation = { 0 };
+Vector2 lean = { 0 };
+float headTimer = 0.0f;
+float walkLerp = 0.0f;
+float headLerp = STAND_HEIGHT;
+
 
 
 static void DrawLevel(void);
@@ -107,14 +116,14 @@ class Button{
         Color color = BLUE;
 
     Button(int x, int y,int width,int height,std::string text){
-        this -> rect = Rectangle {x,y,width,height};
+        this -> rect = Rectangle {(float)x,(float)y,(float)width,(float)height};
         this -> string = text;
-        this ->textPos = (Vector2){x + 10,y+10};
+        this ->textPos = (Vector2){(float)x + 10,(float)y+10};
     }
     Button(int x, int y,int width,int height,std::string text,Color colour){
-        this -> rect = Rectangle {x,y,width,height};
+        this -> rect = Rectangle {(float)x,(float)y,(float)width,(float)height};
         this -> string = text;
-        this ->textPos = (Vector2){x + 10,y+10};
+        this ->textPos = (Vector2){(float)x + 10,(float)y+10};
         this ->color = colour;
     }
 
@@ -129,8 +138,12 @@ class Button{
 
     }
 };
+
+
 Enemy enemies[MAXIMUM_ENEMIES];
 Bullet bullets[MAXIMUM_BULLETS];
+
+
 int main(void)
 {
    
@@ -140,6 +153,7 @@ int main(void)
     InitWindow(screenWidth, screenHeight, "raylib [core] example - 3d camera fps");
     Mesh gunMesh = GenMeshCube(0.3f, 0.3f, 0.8f);
     Model gunModel = LoadModelFromMesh(gunMesh);
+
     Camera camera = { 0 };
     camera.fovy = 60.0f;
     camera.projection = CAMERA_PERSPECTIVE;
@@ -234,9 +248,7 @@ int main(void)
                             break;
                         }
                     }
-                    else{
-                        gunDown = true;
-                        }
+            
 
                 }
                 
@@ -244,6 +256,7 @@ int main(void)
             if (bulletsShot == player.magSize){
                 if (player.reloadTime > 0){
                     player.reloadTime -= delta;
+                    gunDown = true;
                 }
                 else{
                     player.reloadTime = player.maxReloadTime;
@@ -340,6 +353,41 @@ int main(void)
                         }
                     }
                 }
+            if(!healthbox.isSpawned){
+                if(healthbox.SpawnCounter >= healthbox.SpawnInterval){
+                    healthbox.position.x = GetRandomValue(-125,125);
+                    healthbox.position.z = GetRandomValue(-125,125);
+                    healthbox.isSpawned = true;
+                }
+                else{
+                    healthbox.SpawnCounter += delta;
+                }
+            }
+            else{
+                BoundingBox healthboxBox = {
+                    {
+                        healthbox.position.x - 1.0f,
+                        healthbox.position.y - 1.0f,
+                        healthbox.position.z - 1.0f
+                    },
+                    {
+                        healthbox.position.x + 1.0f,
+                        healthbox.position.y + 1.0f,
+                        healthbox.position.z + 1.0f
+                    }
+                };
+                if (CheckCollisionBoxes(healthboxBox,playerBox)){
+                    healthbox.isSpawned =false;
+                    if(player.HP + 20 > player.maxHP){
+                        player.HP = player.maxHP;
+                    }
+                    else{
+                        player.HP += 20;
+                    }
+                    
+                    healthbox.SpawnCounter = 0.0f;
+                }
+            }  
 
             UpdateCameraFPS(&camera);
 
@@ -540,18 +588,24 @@ static void DrawLevel(void)
     //DrawCube(player.position,2,headLerp,2,BLACK);
 
     DrawSphere((Vector3){ 300.0f, 300.0f, 0.0f }, 100.0f, (Color){ 255, 0, 0, 255 });
+
+    if (healthbox.isSpawned){
+        DrawCubeV(healthbox.position,(Vector3){2,2,2},PURPLE);
+    }
 }
 
 void ShowLevelUpgrades(Body *player){
     Button incSpeed(50, 50, 200, 100, "20\% speed \nincrease");
     Button incMag(300, 50, 200, 100, "+2 mag increase");
-    Button decRel(550, 50, 200, 100, "30% reload decrease");
+    Button decRel(550, 50, 200, 100, "30% reload \ndecrease");
+    Button incHealth(300,200,200,100,"Increase max \nhealth by 15\%");
     if (player->magSize >= MAXIMUM_BULLETS){
         incMag.color = GRAY;
     }
     incSpeed.Draw();
     incMag.Draw();
     decRel.Draw();
+    incHealth.Draw();
     Vector2 mousePos = GetMousePosition();
     if(incSpeed.checkPressed(mousePos)){
         player->maxSpeed += player->maxSpeed*0.2f;
@@ -566,4 +620,9 @@ void ShowLevelUpgrades(Body *player){
         player->reloadTime = player->maxReloadTime;
         levelUp = false;
     }
+    else if(incHealth.checkPressed(mousePos)){
+        player->maxHP += player->maxHP*0.15;
+        levelUp = false;
+    }
+    
 }
