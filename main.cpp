@@ -83,6 +83,33 @@ public:
     }
 };
 
+class Building{
+    public:
+        Vector3 position;
+        Vector3 size;
+        BoundingBox box;
+
+        Building(){}
+        Building(Vector3 position,Vector3 size){
+            this -> position = position;
+            this -> size = size;
+            this->box = (BoundingBox){
+                {position.x - (size.x/2),
+                position.y - (size.y/2),
+                position.z - (size.z/2)},
+
+                {position.x + (size.x/2),
+                position.y + (size.y/2),
+                position.z + (size.z/2)}
+            };
+        }
+        void Draw(Color colour){
+            DrawCubeV(this->position,this->size,colour);
+        }
+};
+
+Building buildings[10];
+
 class Enemy{
     public:
         Vector3 position;
@@ -130,16 +157,39 @@ class Enemy{
 
             Vector3 toPlayer = Vector3Subtract(playerPosition, this->position);
             toPlayer.y = 0.0f;
-
+            float distanceToPlayer = Vector3Length(toPlayer);
             if (Vector3Length(toPlayer) > 0.001f)
                 toPlayer = Vector3Normalize(toPlayer);
+            Ray toPlayerRayLeft = {this->hitBox.min,toPlayer};
+            Ray toPlayerRayRight = {this->hitBox.max,toPlayer};
 
             Vector3 moveDirection = Vector3Add(toPlayer, this->awaydirection);
             moveDirection.y = 0.0f;
 
             if (Vector3Length(moveDirection) > 0.001f)
                 this->direction = Vector3Normalize(moveDirection);
-
+            for(int i = 0; i < 4; i++){
+                Building& building = buildings[i];
+                RayCollision collisionL = GetRayCollisionBox(toPlayerRayLeft,building.box);
+                RayCollision collisionR = GetRayCollisionBox(toPlayerRayRight,building.box);
+                if(collisionL.hit){
+                    if(collisionL.distance < distanceToPlayer){
+                        Vector3 tangent = Vector3Normalize(Vector3CrossProduct((Vector3){0,1,0},collisionL.normal));
+                        this->direction = tangent;
+                    }
+                    
+                }
+                else if(collisionR.hit){
+                    if(collisionR.distance < distanceToPlayer){
+                        Vector3 tangent = Vector3Normalize(Vector3CrossProduct((Vector3){0,1,0},collisionR.normal));
+                        this->direction = tangent;
+                    }
+                    
+                }
+                
+                
+                
+            }
             this->position.x += this->direction.x * this->speed * dt;
             this->position.z += this->direction.z * this->speed * dt;
 
@@ -203,33 +253,10 @@ class Button{
     }
 };
 
-class Building{
-    public:
-        Vector3 position;
-        Vector3 size;
-        BoundingBox box;
 
-        Building(){}
-        Building(Vector3 position,Vector3 size){
-            this -> position = position;
-            this -> size = size;
-            this->box = (BoundingBox){
-                {position.x - (size.x/2),
-                position.y - (size.y/2),
-                position.z - (size.z/2)},
-
-                {position.x + (size.x/2),
-                position.y + (size.y/2),
-                position.z + (size.z/2)}
-            };
-        }
-        void Draw(Color colour){
-            DrawCubeV(this->position,this->size,colour);
-        }
-};
 Enemy enemies[MAXIMUM_ENEMIES];
 Bullet bullets[MAXIMUM_BULLETS];
-Building buildings[10];
+
 
 int main(void)
 {
