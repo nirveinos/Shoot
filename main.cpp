@@ -113,9 +113,9 @@ class Enemy{
                             };
         this ->sepperationBox = (BoundingBox){
                         {
-                        this->position.x - (this->size.x + enemySepperation / 2),
-                        this->position.y - (this->size.y + enemySepperation/ 2),
-                        this->position.z - (this->size.z + enemySepperation/ 2)
+                        this->position.x - (this->size.x + enemySepperation) / 2,
+                        this->position.y - (this->size.y + enemySepperation)/ 2,
+                        this->position.z - (this->size.z + enemySepperation)/ 2
                         },
                         {
                         this->position.x + (this->size.x + enemySepperation)/ 2,
@@ -157,9 +157,9 @@ class Enemy{
             };
             this ->sepperationBox = (BoundingBox){
                         {
-                        this->position.x - (this->size.x + enemySepperation / 2),
-                        this->position.y - (this->size.y + enemySepperation/ 2),
-                        this->position.z - (this->size.z + enemySepperation/ 2)
+                        this->position.x - (this->size.x + enemySepperation )/ 2,
+                        this->position.y - (this->size.y + enemySepperation)/ 2,
+                        this->position.z - (this->size.z + enemySepperation)/ 2
                         },
                         {
                         this->position.x + (this->size.x + enemySepperation)/ 2,
@@ -203,10 +203,33 @@ class Button{
     }
 };
 
+class Building{
+    public:
+        Vector3 position;
+        Vector3 size;
+        BoundingBox box;
 
+        Building(){}
+        Building(Vector3 position,Vector3 size){
+            this -> position = position;
+            this -> size = size;
+            this->box = (BoundingBox){
+                {position.x - (size.x/2),
+                position.y - (size.y/2),
+                position.z - (size.z/2)},
+
+                {position.x + (size.x/2),
+                position.y + (size.y/2),
+                position.z + (size.z/2)}
+            };
+        }
+        void Draw(Color colour){
+            DrawCubeV(this->position,this->size,colour);
+        }
+};
 Enemy enemies[MAXIMUM_ENEMIES];
 Bullet bullets[MAXIMUM_BULLETS];
-
+Building buildings[10];
 
 int main(void)
 {
@@ -379,8 +402,9 @@ int main(void)
                     }
                 }
             for(int i = 0;i<MAXIMUM_ENEMIES;i++){
+                
                 if(enemies[i].alive){
-                    
+                    enemies[i].MoveTowardsPlayer(player.position);
                     Enemy& enemy = enemies[i];
                     BoundingBox enemyBox = enemy.hitBox;
                         for(int i = 0; i < player.magSize; i++){
@@ -404,27 +428,118 @@ int main(void)
                             }
                         }
                         enemy.awaydirection = (Vector3){0, 0, 0};
+                    for (int j = 0; j < 4; j++)
+                    {
+                        Building& building = buildings[j];
 
-                    for (int j = 0; j < MAXIMUM_ENEMIES; j++) {
+                        if (!CheckCollisionBoxes(enemy.hitBox, building.box))
+                            continue;
+
+                        
+                        float overlapX = fminf(
+                            enemy.hitBox.max.x - building.box.min.x,
+                            building.box.max.x - enemy.hitBox.min.x
+                        );
+
+                        float overlapZ = fminf(
+                            enemy.hitBox.max.z - building.box.min.z,
+                            building.box.max.z - enemy.hitBox.min.z
+                        );
+
+                        
+                        if (overlapX < overlapZ){
+                        
+                            if (enemy.position.x < building.position.x){
+                                enemy.position.x = building.box.min.x - enemy.size.x / 2.0f;
+                            }
+                            else{
+                                enemy.position.x = building.box.max.x + enemy.size.x / 2.0f;
+                            }
+                        }
+                        else{
+                            if (enemy.position.z < building.position.z){
+                                enemy.position.z = building.box.min.z - enemy.size.z / 2.0f;
+                            }
+                            else{    
+                                enemy.position.z = building.box.max.z + enemy.size.z / 2.0f;
+                            }
+                        }
+                        enemy.hitBox = {
+                            {
+                                enemy.position.x - enemy.size.x / 2.0f,
+                                enemy.position.y - enemy.size.y / 2.0f,
+                                enemy.position.z - enemy.size.z / 2.0f
+                            },
+                            {
+                                enemy.position.x + enemy.size.x / 2.0f,
+                                enemy.position.y + enemy.size.y / 2.0f,
+                                enemy.position.z + enemy.size.z / 2.0f
+                            }
+                        };
+                    }
+                    for (int j = i + 1; j < MAXIMUM_ENEMIES; j++) {
                         if (j == i || !enemies[j].alive) {
                             continue;
                         }
 
-                        if (CheckCollisionBoxes(enemies[j].sepperationBox, enemy.hitBox)) {
-                            Vector3 away = Vector3Subtract(enemy.position,enemies[j].position);
+                         if (!CheckCollisionBoxes(enemy.sepperationBox, enemies[j].sepperationBox))
+                            continue;
 
-                            away.y = 0.0f;
+                        
+                        float overlapX = fminf(
+                            enemy.sepperationBox.max.x - enemies[j].sepperationBox.min.x,
+                            enemies[j].sepperationBox.max.x - enemy.sepperationBox.min.x
+                        );
 
-                            if (Vector3Length(away) < 0.001f) {
-                                away = (Vector3){1.0f, 0.0f, 0.0f};}
+                        float overlapZ = fminf(
+                            enemy.sepperationBox.max.z - enemies[j].sepperationBox.min.z,
+                            enemies[j].sepperationBox.max.z - enemy.sepperationBox.min.z
+                        );
 
-                            away = Vector3Normalize(away);
-
-                            // Accumulate avoidance from every overlapping enemy
-                            enemy.awaydirection = Vector3Add(enemy.awaydirection,Vector3Scale(away, 2.0f));
+                        
+                        if (overlapX < overlapZ){
+                        
+                            if (enemy.position.x < enemies[j].position.x){
+                                enemy.position.x = enemies[j].sepperationBox.min.x - enemy.size.x / 2.0f;
+                            }
+                            else{
+                                enemy.position.x = enemies[j].sepperationBox.max.x + enemy.size.x / 2.0f;
+                            }
                         }
+                        else{
+                            if (enemy.position.z < enemies[j].position.z){
+                                enemy.position.z = enemies[j].sepperationBox.min.z - enemy.size.z / 2.0f;
+                            }
+                            else{    
+                                enemy.position.z = enemies[j].sepperationBox.max.z + enemy.size.z / 2.0f;
+                            }
+                        }
+                        enemy.hitBox = {
+                            {
+                                enemy.position.x - enemy.size.x / 2.0f,
+                                enemy.position.y - enemy.size.y / 2.0f,
+                                enemy.position.z - enemy.size.z / 2.0f
+                            },
+                            {
+                                enemy.position.x + enemy.size.x / 2.0f,
+                                enemy.position.y + enemy.size.y / 2.0f,
+                                enemy.position.z + enemy.size.z / 2.0f
+                            }
+                        };
+                        enemy.sepperationBox = (BoundingBox){
+                        {
+                        enemy.position.x - (enemy.size.x + enemySepperation )/ 2,
+                        enemy.position.y - (enemy.size.y + enemySepperation)/ 2,
+                        enemy.position.z - (enemy.size.z + enemySepperation)/ 2
+                        },
+                        {
+                        enemy.position.x + (enemy.size.x + enemySepperation)/ 2,
+                        enemy.position.y + (enemy.size.y + enemySepperation)/ 2,
+                        enemy.position.z + (enemy.size.z + enemySepperation)/ 2
+                        }
+                        };
                     }
-                    enemies[i].MoveTowardsPlayer(player.position);
+                    
                 }
             }
             if(!healthbox.isSpawned){
@@ -633,11 +748,13 @@ static void DrawLevel(void)
 
     const Vector3 towerSize = (Vector3){ 16.0f, 32.0f, 16.0f };
     const Color towerColor = (Color){ 150, 200, 200, 255 };
+    //draw enemies
     for(int i = 0; i < MAXIMUM_ENEMIES;i++){
         if(enemies[i].alive){
         DrawCubeV(enemies[i].position,enemies[i].size,RED);
         }
     }
+    //draw bullets
     for(int i = 0; i < player.magSize;i++){
         if(bullets[i].active){
         DrawSphere(bullets[i].position,bullets[i].radius,GOLD);
@@ -645,20 +762,24 @@ static void DrawLevel(void)
     }
 
     Vector3 towerPos = (Vector3){ 16.0f, 16.0f, 16.0f };
-    DrawCubeV(towerPos, towerSize, towerColor);
-    DrawCubeWiresV(towerPos, towerSize, DARKBLUE);
+    Building building1 = Building(towerPos,towerSize);
+    building1.Draw(PURPLE);
+    buildings[0] = building1;
 
     towerPos.x *= -1;
-    DrawCubeV(towerPos, towerSize, towerColor);
-    DrawCubeWiresV(towerPos, towerSize, DARKBLUE);
+    Building building2 = Building(towerPos,towerSize);
+    building2.Draw(GREEN);
+    buildings[1] = building2;
 
     towerPos.z *= -1;
-    DrawCubeV(towerPos, towerSize, towerColor);
-    DrawCubeWiresV(towerPos, towerSize, DARKBLUE);
+    Building building3 = Building(towerPos,towerSize);
+    building3.Draw(LIGHTGRAY);
+    buildings[2] = building3;
 
     towerPos.x *= -1;
-    DrawCubeV(towerPos, towerSize, towerColor);
-    DrawCubeWiresV(towerPos, towerSize, DARKBLUE);
+    Building building4 = Building(towerPos,towerSize);
+    building4.Draw(DARKBLUE);
+    buildings[3] = building4;
     //DrawCube(player.position,2,headLerp,2,BLACK);
 
     DrawSphere((Vector3){ 300.0f, 300.0f, 0.0f }, 100.0f, (Color){ 255, 0, 0, 255 });
