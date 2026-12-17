@@ -430,7 +430,53 @@ int main(void)
                         enemy.awaydirection = (Vector3){0, 0, 0};
                     for (int j = 0; j < 4; j++)
                     {
+                        
                         Building& building = buildings[j];
+                        if (CheckCollisionBoxes(playerBox, building.box)){
+                            float overlapX = fminf(
+                                playerBox.max.x - building.box.min.x,
+                                building.box.max.x - playerBox.min.x
+                            );
+
+                            float overlapZ = fminf(
+                                playerBox.max.z - building.box.min.z,
+                                building.box.max.z - playerBox.min.z
+                            );
+
+                            if (overlapX < overlapZ){
+                                if (player.position.x < building.position.x){
+                                    player.position.x -= overlapX;
+                                }
+                                else{
+                                    player.position.x += overlapX;
+                                }
+
+                                player.velocity.x = 0.0f;
+                            }
+                            else{
+                                if (player.position.z < building.position.z){
+                                    player.position.z -= overlapZ;
+                                }
+                                else{
+                                    player.position.z += overlapZ;
+                                }
+
+                                player.velocity.z = 0.0f;
+                            }
+
+                            playerBox = {
+                                {
+                                    player.position.x - player.size,
+                                    player.position.y - headLerp,
+                                    player.position.z - player.size
+                                },
+                                {
+                                    player.position.x + player.size,
+                                    player.position.y + headLerp,
+                                    player.position.z + player.size
+                                }
+                            };
+                        }
 
                         if (!CheckCollisionBoxes(enemy.hitBox, building.box))
                             continue;
@@ -576,6 +622,7 @@ int main(void)
                     
                     healthbox.SpawnCounter = 0.0f;
                 }
+                
             }  
 
             UpdateCameraFPS(&camera);
