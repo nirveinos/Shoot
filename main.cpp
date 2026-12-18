@@ -19,7 +19,9 @@
 #define NORMALIZE_INPUT  0
 #define MAXIMUM_ENEMIES  20
 #define MAXIMUM_BULLETS  20
+#define MAXIMUM_BUILDINGS 200
 
+;
 struct Body{
     Vector3 position;
     Vector3 velocity;
@@ -63,6 +65,7 @@ static void DrawLevel(void);
 static void UpdateCameraFPS(Camera *camera);
 static void UpdateBody(Body *body, float rot, char side, char forward, bool jumpPressed, bool crouchHold);
 void ShowLevelUpgrades(Body *player);
+void loadLevel(void);
 
 
 class Building{
@@ -90,7 +93,7 @@ class Building{
         }
 };
 
-Building buildings[10];
+Building buildings[MAXIMUM_BUILDINGS];
 
 class Bullet {
 public:
@@ -111,7 +114,7 @@ public:
         Vector3 newposition;
         RayCollision closestHit = { 0 };
         closestHit.distance = travelDistance + 1.0f;
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < MAXIMUM_BUILDINGS; i++) {
             RayCollision collision =
                 GetRayCollisionBox(ray, buildings[i].box);
 
@@ -201,6 +204,7 @@ class Enemy{
             Vector3 toPlayer = Vector3Subtract(playerPosition, this->position);
             toPlayer.y = 0.0f;
             float distanceToPlayer = Vector3Length(toPlayer);
+            RayCollision currentCollision = {};
             if (Vector3Length(toPlayer) > 0.001f)
                 toPlayer = Vector3Normalize(toPlayer);
             Ray toPlayerRayLeft = {this->hitBox.min,toPlayer};
@@ -211,28 +215,25 @@ class Enemy{
 
             if (Vector3Length(moveDirection) > 0.001f)
                 this->direction = Vector3Normalize(moveDirection);
-            for(int i = 0; i < 4; i++){
+            for(int i = 0; i < MAXIMUM_BUILDINGS; i++){
                 Building& building = buildings[i];
                 RayCollision collisionL = GetRayCollisionBox(toPlayerRayLeft,building.box);
                 RayCollision collisionR = GetRayCollisionBox(toPlayerRayRight,building.box);
                 if(collisionL.hit){
-                    if(collisionL.distance < distanceToPlayer){
-                        Vector3 tangent = Vector3Normalize(Vector3CrossProduct((Vector3){0,1,0},collisionL.normal));
-                        this->direction = tangent;
-                    }
+                    currentCollision = collisionL;
+                    break;
                     
                 }
-                else if(collisionR.hit){
-                    if(collisionR.distance < distanceToPlayer){
-                        Vector3 tangent = Vector3Normalize(Vector3CrossProduct((Vector3){0,1,0},collisionR.normal));
-                        this->direction = tangent;
-                    }
-                    
-                }
-                
-                
+                else if(collisionR.hit){   
+                    currentCollision = collisionR;
+                    break;
+                }     
                 
             }
+            if(currentCollision.distance < distanceToPlayer){
+                    Vector3 tangent = Vector3Normalize(Vector3CrossProduct((Vector3){0,1,0},currentCollision.normal));
+                    this->direction = tangent;
+                }
             this->position.x += this->direction.x * this->speed * dt;
             this->position.z += this->direction.z * this->speed * dt;
 
@@ -308,6 +309,21 @@ int main(void)
     const int screenHeight = 450;
 
     InitWindow(screenWidth, screenHeight, "raylib [core] example - 3d camera fps");
+    RenderTexture2D screenPlayer = LoadRenderTexture(800, 450);
+    RenderTexture2D topView = LoadRenderTexture(160,160);
+
+    Rectangle screenRect = {
+        0, 0,
+        800,
+        -450
+    };
+    Rectangle miniMapRect = {
+        0,0,
+        160,
+        -160
+    };
+
+
     Mesh gunMesh = GenMeshCube(0.3f, 0.3f, 0.8f);
     Model gunModel = LoadModelFromMesh(gunMesh);
 
@@ -319,7 +335,12 @@ int main(void)
         player.position.y + (BOTTOM_HEIGHT + headLerp),
         player.position.z,
     };
-
+    Camera miniMap = { 0 };
+    miniMap.fovy = 40.0f;
+    miniMap.projection = CAMERA_ORTHOGRAPHIC;
+    miniMap.position = (Vector3){player.position.x,100.0f,player.position.z};
+    miniMap.up = (Vector3){0.0f,0.0f,-1.0f};
+    loadLevel();
     UpdateCameraFPS(&camera);
     DisableCursor();
     SetTargetFPS(60);
@@ -498,7 +519,7 @@ int main(void)
                             }
                         }
                         enemy.awaydirection = (Vector3){0, 0, 0};
-                    for (int j = 0; j < 4; j++)
+                    for (int j = 0; j < MAXIMUM_BUILDINGS; j++)
                     {
                         
                         Building& building = buildings[j];
@@ -694,10 +715,31 @@ int main(void)
                 }
                 
             }  
+            miniMap.position = (Vector3){
+                player.position.x,
+                100.0f,
+                player.position.z
+            };
 
-            UpdateCameraFPS(&camera);
+            miniMap.target = (Vector3){
+                player.position.x,
+                0.0f,
+                player.position.z
+            };
+            if(!IsKeyDown(KEY_Z)){
+                UpdateCameraFPS(&camera);
+                if(!bulletsShot == player.magSize) gunDown=false;}
+            else{
+                camera.up = (Vector3){1.0f,0.0f,0.0f};
+                camera.target = player.position;
+                camera.position = (Vector3){player.position.x,104.9f,player.position.z};
+                camera.fovy = 100;
+                gunDown = true;
+                DrawCubeV(player.position,(Vector3){player.size,player.size,player.size},BLACK);
+            }
 
-
+            BeginTextureMode(screenPlayer);
+                ClearBackground(RAYWHITE);
                 BeginMode3D(camera);
                     DrawLevel();
                     if(!gunDown){
@@ -710,21 +752,39 @@ int main(void)
                         DARKGRAY
                     );
                     }
-                    
-                
                 EndMode3D();
-            DrawCircle(GetScreenWidth()/2, GetScreenHeight()/2, 4, BLACK); // Crosshair
-            DrawText(TextFormat("Health:%.0f",player.HP), 20, 20, 24, GREEN);
-            DrawText(TextFormat("Enemies Left:%d",enemyCount), 20, 40, 24, BLACK);
-            DrawText(TextFormat("LEVEL:%d",level), 20, 60, 24, BLACK);
-            if (player.reloadTime != player.maxReloadTime){
-                DrawText(TextFormat("RELOADING:%.0f",(player.reloadTime)), 20, 80, 24, BLACK);
-            }
-            else{
-                DrawText(TextFormat("AMMO LEFT:%d",(player.magSize - bulletsShot)), 20, 80, 24, BLACK);
-            }
+                DrawCircle(GetScreenWidth()/2, GetScreenHeight()/2, 4, BLACK); // Crosshair
+                DrawText(TextFormat("Health:%.0f",player.HP), 20, 20, 24, GREEN);
+                DrawText(TextFormat("Enemies Left:%d",enemyCount), 20, 40, 24, BLACK);
+                DrawText(TextFormat("LEVEL:%d",level), 20, 60, 24, BLACK);
+                if (player.reloadTime != player.maxReloadTime){
+                    DrawText(TextFormat("RELOADING:%.0f",(player.reloadTime)), 20, 80, 24, BLACK);
+                }
+                else{
+                    DrawText(TextFormat("AMMO LEFT:%d",(player.magSize - bulletsShot)), 20, 80, 24, BLACK);
+                }
+            EndTextureMode();
             
-                }   
+            BeginTextureMode(topView);
+                ClearBackground(RAYWHITE);
+                BeginMode3D(miniMap);
+                    DrawLevel();
+                    DrawSphere(player.position,1.0f,MAGENTA);
+                EndMode3D();
+            EndTextureMode();
+        
+        ClearBackground(BLACK);
+
+        DrawTextureRec(screenPlayer.texture,
+                    screenRect, (Vector2){0, 0}, WHITE);
+
+        DrawTextureRec(
+            topView.texture,
+            miniMapRect,
+            (Vector2){600, 20},
+            WHITE
+        );
+        } 
         else if (player.isAlive && levelUp){
             ShowLevelUpgrades(&player);
         }
@@ -877,29 +937,11 @@ static void DrawLevel(void)
         DrawSphere(bullets[i].position,bullets[i].radius,GOLD);
         }
     }
+    for(int i = 0; i < MAXIMUM_BUILDINGS;i++){
+        buildings[i].Draw(BLUE);
+    }
 
-    Vector3 towerPos = (Vector3){ 16.0f, 16.0f, 16.0f };
-    Building building1 = Building(towerPos,towerSize);
-    building1.Draw(PURPLE);
-    buildings[0] = building1;
-
-    towerPos.x *= -1;
-    Building building2 = Building(towerPos,towerSize);
-    building2.Draw(GREEN);
-    buildings[1] = building2;
-
-    towerPos.z *= -1;
-    Building building3 = Building(towerPos,towerSize);
-    building3.Draw(LIGHTGRAY);
-    buildings[2] = building3;
-
-    towerPos.x *= -1;
-    Building building4 = Building(towerPos,towerSize);
-    building4.Draw(DARKBLUE);
-    buildings[3] = building4;
-    //DrawCube(player.position,2,headLerp,2,BLACK);
-
-    DrawSphere((Vector3){ 300.0f, 300.0f, 0.0f }, 100.0f, (Color){ 255, 0, 0, 255 });
+    //DrawSphere((Vector3){ 300.0f, 300.0f, 0.0f }, 100.0f, (Color){ 255, 0, 0, 255 });
 
     if (healthbox.isSpawned){
         DrawCubeV(healthbox.position,(Vector3){2,2,2},PURPLE);
@@ -938,3 +980,33 @@ void ShowLevelUpgrades(Body *player){
     }
     
 }
+
+void loadLevel(void){
+    const int GRID_SIZE = 50;
+    const float TILE_SIZE = 5.0f;
+    int buildingsSpawned = 0;
+    int buildingGrid[GRID_SIZE][GRID_SIZE] = {0};
+    while(buildingsSpawned < MAXIMUM_BUILDINGS){
+        int x = GetRandomValue(0,49);
+        int z = GetRandomValue(0,49);
+
+        if(!bool(buildingGrid[x][z])){
+            buildingGrid[x][z] = 1;
+            buildingsSpawned++;
+        }
+    }
+    int currentIndex = 0;
+    for (int row = 0; row < GRID_SIZE; row++) {
+        for (int col = 0; col < GRID_SIZE; col++) {
+
+            if (buildingGrid[row][col] == 1) {
+                float x = (col - 25) * TILE_SIZE;
+                float z = (row - 25) * TILE_SIZE;
+
+                Building newBuilding = Building((Vector3){x,10.0f,z},(Vector3){5.0f,20.0f,5.0f});
+                buildings[currentIndex] = newBuilding;
+                currentIndex++;
+            }
+        }
+}
+}   
