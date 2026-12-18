@@ -64,24 +64,6 @@ static void UpdateCameraFPS(Camera *camera);
 static void UpdateBody(Body *body, float rot, char side, char forward, bool jumpPressed, bool crouchHold);
 void ShowLevelUpgrades(Body *player);
 
-class Bullet {
-public:
-    Vector3 position = {0, 0, 0};
-    Vector3 direction = {0, 0, 1};
-    float speed = 40.0f;
-    bool active = false;
-    float radius = 0.1f;
-
-    void Update() {
-        if (!active) return;
-
-        float dt = GetFrameTime();
-
-        position.x += direction.x * speed * dt;
-        position.y += direction.y * speed * dt;
-        position.z += direction.z * speed * dt;
-    }
-};
 
 class Building{
     public:
@@ -109,6 +91,67 @@ class Building{
 };
 
 Building buildings[10];
+
+class Bullet {
+public:
+    Vector3 position = {0, 0, 0};
+    Vector3 direction = {0, 0, 1};
+    float speed = 40.0f;
+    bool active = false;
+    float radius = 0.1f;
+    int collisionCounter = 0;
+    int collisionMax = 2;
+    void Update() {
+        if (!active) return;
+
+        float dt = GetFrameTime();
+        float travelDistance = speed * dt;
+
+        Ray ray = { position, direction };
+        Vector3 newposition;
+        RayCollision closestHit = { 0 };
+        closestHit.distance = travelDistance + 1.0f;
+        for (int i = 0; i < 4; i++) {
+            RayCollision collision =
+                GetRayCollisionBox(ray, buildings[i].box);
+
+            if (collision.hit && collision.distance < closestHit.distance) {
+                closestHit = collision;
+            }
+        }
+        
+        if (closestHit.hit && closestHit.distance <= travelDistance) {
+            if(collisionCounter >= collisionMax){
+                active = false;
+                collisionCounter = 0;
+                return;
+            }
+            direction = Vector3Normalize(
+                Vector3Reflect(direction, closestHit.normal)
+            );
+            newposition = Vector3Add(
+                closestHit.point,
+                Vector3Scale(closestHit.normal, 0.01f)
+            );
+            collisionCounter ++;
+        }
+        else {
+            newposition = Vector3Add(
+                position,
+                Vector3Scale(direction, travelDistance)
+            );
+        }
+        if (newposition.y < radius){
+            direction = Vector3Normalize(Vector3Reflect(direction,(Vector3){0.0f,1.0f,0.0f}));
+            newposition = Vector3Add(
+                position,
+                Vector3Scale(direction, travelDistance)
+            );
+            newposition.y = radius;
+        }
+        position = newposition;
+    }
+};
 
 class Enemy{
     public:
