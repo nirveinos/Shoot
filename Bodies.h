@@ -4,7 +4,6 @@
 #include "constants.h"
 
 
-
 class Body{
     public:
         Vector3 position;
@@ -48,6 +47,8 @@ class Enemy : public Body{
         bool alive = false;
         BoundingBox sepperationBox;
         Vector3 awaydirection = {0,0,0};
+        bool tangentChecked = false;;
+        bool Xflipped = false;
     Enemy();
     Enemy(Vector3 Nposition);
 
@@ -85,3 +86,4 @@ struct HealthBox{
 
 extern Enemy enemies[MAXIMUM_ENEMIES];
 extern Bullet bullets[MAXIMUM_BULLETS];
+extern int WorldMap[50][50];

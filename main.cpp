@@ -25,6 +25,7 @@ Vector2 lean = { 0 };
 float headTimer = 0.0f;
 float walkLerp = 0.0f;
 int levelEnemyCount = 5 + (2 * level);
+int WorldMap[50][50];
 
 static void DrawLevel(void);
 static void UpdateCameraFPS(Camera *camera);
@@ -715,9 +716,11 @@ void loadLevel(void){
 
         if(!bool(buildingGrid[x][z])){
             buildingGrid[x][z] = 1;
+            WorldMap[x][z] = 1;
             buildingsSpawned++;
         }
     }
+    
     int currentIndex = 0;
     for (int row = 0; row < GRID_SIZE; row++) {
         for (int col = 0; col < GRID_SIZE; col++) {

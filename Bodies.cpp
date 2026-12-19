@@ -90,29 +90,29 @@ Enemy::Enemy(Vector3 Nposition){
     size = {2.0f,2.0f,2.0f};
     position.y = 0.0f + (size.y/2);
     
-    this ->box = (BoundingBox){
-                    {
-                    position.x - size.x / 2,
-                    position.y - size.y / 2,
-                    position.z - size.z / 2
-                    },
-                    {
-                    position.x + size.x / 2,
-                    position.y + size.y / 2,
-                    position.z + size.z / 2
-                    }
-                        };
-    this ->sepperationBox = (BoundingBox){
-                    {
-                    position.x - (size.x + ENEMY_SEPPERATION) / 2,
-                    position.y - (size.y + ENEMY_SEPPERATION)/ 2,
-                    position.z - (size.z + ENEMY_SEPPERATION)/ 2
-                    },
-                    {
-                    position.x + (size.x + ENEMY_SEPPERATION)/ 2,
-                    position.y + (size.y + ENEMY_SEPPERATION)/ 2,
-                    position.z + (size.z + ENEMY_SEPPERATION)/ 2
-                    }
+    box = (BoundingBox){
+        {
+        position.x - size.x / 2,
+        position.y - size.y / 2,
+        position.z - size.z / 2
+        },
+        {
+        position.x + size.x / 2,
+        position.y + size.y / 2,
+        position.z + size.z / 2
+        }
+            };
+    sepperationBox = (BoundingBox){
+        {
+        position.x - (size.x + ENEMY_SEPPERATION) / 2,
+        position.y - (size.y + ENEMY_SEPPERATION)/ 2,
+        position.z - (size.z + ENEMY_SEPPERATION)/ 2
+        },
+        {
+        position.x + (size.x + ENEMY_SEPPERATION)/ 2,
+        position.y + (size.y + ENEMY_SEPPERATION)/ 2,
+        position.z + (size.z + ENEMY_SEPPERATION)/ 2
+        }
                         };
 }
 void Enemy::MoveTowardsPlayer(Vector3 playerPosition)
@@ -149,8 +149,17 @@ void Enemy::MoveTowardsPlayer(Vector3 playerPosition)
             
         }
         if(currentCollision.distance < distanceToPlayer){
+            if(!tangentChecked){
                 Vector3 tangent = Vector3Normalize(Vector3CrossProduct((Vector3){0,1,0},currentCollision.normal));
                 direction = tangent;
+                tangentChecked = true;
+                Xflipped = false;
+            }
+            else if(!Xflipped){
+                direction.x *= -1.0f;
+                Xflipped = true;
+                tangentChecked = false;
+            }
             }
         position.x += direction.x * speed * dt;
         position.z += direction.z * speed * dt;
