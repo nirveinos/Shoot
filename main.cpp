@@ -1,305 +1,38 @@
 #include "raylib.h"
 #include "raymath.h"
 #include <iostream>
+#include "constants.h"
+#include "Bodies.h"
+#include "UI.h"
 
-#define GRAVITY         32.0f
-#define CROUCH_SPEED     5.0f
-#define JUMP_FORCE      12.0f
-#define MAX_ACCEL      150.0f
 
-#define FRICTION         0.86f
 
-#define AIR_DRAG         0.98f
-
-#define CONTROL         15.0f
-#define CROUCH_HEIGHT    0.0f
-#define STAND_HEIGHT     1.0f
-#define BOTTOM_HEIGHT    0.5f
-
-#define NORMALIZE_INPUT  0
-#define MAXIMUM_ENEMIES  20
-#define MAXIMUM_BULLETS  20
-#define MAXIMUM_BUILDINGS 200
-#define BORDERS 4
-;
-struct Body{
-    Vector3 position;
-    Vector3 velocity;
-    Vector3 dir;
-    float maxSpeed = 20.0f;
-    bool isGrounded;
-    bool isAlive = true;
-    float HP = 100.0f;
-    float maxHP = 100.0f;
-    float size = 2.0f;
-    int magSize = 20;
-    float reloadTime = 5.0f;
-    float maxReloadTime = 5.0f;
-};
-
-struct HealthBox{
-    bool isSpawned = false;
-    float SpawnCounter = 0.0f;
-    float SpawnInterval = 10.0f;
-    Vector3 position = {0, 1, 0};
-};
 Vector2 sensitivity = { 0.001f, 0.001f };
 int enemyCount = 0;
 int level = 1;
 int bulletsShot = 0;
 bool gunDown = false;
-bool levelUp = false;
 bool wasLevelUp = false;
+bool levelUp = false;
 
+
+Enemy enemies[MAXIMUM_ENEMIES];
+Bullet bullets[MAXIMUM_BULLETS];
 HealthBox healthbox;
-Body player;
+Player player;
 Vector2 lookRotation = { 0 };
 Vector2 lean = { 0 };
 float headTimer = 0.0f;
 float walkLerp = 0.0f;
 float headLerp = STAND_HEIGHT;
-float enemySepperation = 1.5f;
 int levelEnemyCount = 5 + (2 * level);
 
 static void DrawLevel(void);
 static void UpdateCameraFPS(Camera *camera);
-static void UpdateBody(Body *body, float rot, char side, char forward, bool jumpPressed, bool crouchHold);
-void ShowLevelUpgrades(Body *player);
+static void UpdateBody(Player *body, float rot, char side, char forward, bool jumpPressed, bool crouchHold);
 void loadLevel(void);
 
 
-class Building{
-    public:
-        Vector3 position;
-        Vector3 size;
-        BoundingBox box;
-
-        Building(){}
-        Building(Vector3 position,Vector3 size){
-            this -> position = position;
-            this -> size = size;
-            this->box = (BoundingBox){
-                {position.x - (size.x/2),
-                position.y - (size.y/2),
-                position.z - (size.z/2)},
-
-                {position.x + (size.x/2),
-                position.y + (size.y/2),
-                position.z + (size.z/2)}
-            };
-        }
-        void Draw(Color colour){
-            DrawCubeV(this->position,this->size,colour);
-        }
-};
-
-Building buildings[MAXIMUM_BUILDINGS + BORDERS];
-
-class Bullet {
-public:
-    Vector3 position = {0, 0, 0};
-    Vector3 direction = {0, 0, 1};
-    float speed = 40.0f;
-    bool active = false;
-    float radius = 0.1f;
-    int collisionCounter = 0;
-    int collisionMax = 2;
-    void Update() {
-        if (!active) return;
-
-        float dt = GetFrameTime();
-        float travelDistance = speed * dt;
-
-        Ray ray = { position, direction };
-        Vector3 newposition;
-        RayCollision closestHit = { 0 };
-        closestHit.distance = travelDistance + 1.0f;
-        for (int i = 0; i < MAXIMUM_BUILDINGS + BORDERS; i++) {
-            RayCollision collision =
-                GetRayCollisionBox(ray, buildings[i].box);
-
-            if (collision.hit && collision.distance < closestHit.distance) {
-                closestHit = collision;
-            }
-        }
-        
-        if (closestHit.hit && closestHit.distance <= travelDistance) {
-            if(collisionCounter >= collisionMax){
-                active = false;
-                collisionCounter = 0;
-                return;
-            }
-            direction = Vector3Normalize(
-                Vector3Reflect(direction, closestHit.normal)
-            );
-            newposition = Vector3Add(
-                closestHit.point,
-                Vector3Scale(closestHit.normal, 0.01f)
-            );
-            collisionCounter ++;
-        }
-        else {
-            newposition = Vector3Add(
-                position,
-                Vector3Scale(direction, travelDistance)
-            );
-        }
-        if (newposition.y < radius){
-            direction = Vector3Normalize(Vector3Reflect(direction,(Vector3){0.0f,1.0f,0.0f}));
-            newposition = Vector3Add(
-                position,
-                Vector3Scale(direction, travelDistance)
-            );
-            newposition.y = radius;
-        }
-        position = newposition;
-    }
-};
-
-class Enemy{
-    public:
-        Vector3 position;
-        Vector3 direction;
-        float speed = 10.0f;
-        Vector3 size = {2,2,2};
-        bool alive = false;
-        BoundingBox hitBox;
-        BoundingBox sepperationBox;
-        Vector3 awaydirection = {0,0,0};
-    Enemy() {
-    position = {0, 0, 0};
-    }
-    Enemy(Vector3 Nposition){
-        this->position = Nposition;
-        this->position.y = 0.0f + (this->size.y/2);
-        this ->hitBox = (BoundingBox){
-                        {
-                        this->position.x - this->size.x / 2,
-                        this->position.y - this->size.y / 2,
-                        this->position.z - this->size.z / 2
-                        },
-                        {
-                        this->position.x + this->size.x / 2,
-                        this->position.y + this->size.y / 2,
-                        this->position.z + this->size.z / 2
-                        }
-                            };
-        this ->sepperationBox = (BoundingBox){
-                        {
-                        this->position.x - (this->size.x + enemySepperation) / 2,
-                        this->position.y - (this->size.y + enemySepperation)/ 2,
-                        this->position.z - (this->size.z + enemySepperation)/ 2
-                        },
-                        {
-                        this->position.x + (this->size.x + enemySepperation)/ 2,
-                        this->position.y + (this->size.y + enemySepperation)/ 2,
-                        this->position.z + (this->size.z + enemySepperation)/ 2
-                        }
-                            };
-    }
-    void MoveTowardsPlayer(Vector3 playerPosition)
-        {
-            float dt = GetFrameTime();
-
-            Vector3 toPlayer = Vector3Subtract(playerPosition, this->position);
-            toPlayer.y = 0.0f;
-            float distanceToPlayer = Vector3Length(toPlayer);
-            RayCollision currentCollision = {};
-            if (Vector3Length(toPlayer) > 0.001f)
-                toPlayer = Vector3Normalize(toPlayer);
-            Ray toPlayerRayLeft = {this->hitBox.min,toPlayer};
-            Ray toPlayerRayRight = {this->hitBox.max,toPlayer};
-
-            Vector3 moveDirection = Vector3Add(toPlayer, this->awaydirection);
-            moveDirection.y = 0.0f;
-
-            if (Vector3Length(moveDirection) > 0.001f)
-                this->direction = Vector3Normalize(moveDirection);
-            for(int i = 0; i < MAXIMUM_BUILDINGS; i++){
-                Building& building = buildings[i];
-                RayCollision collisionL = GetRayCollisionBox(toPlayerRayLeft,building.box);
-                RayCollision collisionR = GetRayCollisionBox(toPlayerRayRight,building.box);
-                if(collisionL.hit){
-                    currentCollision = collisionL;
-                    break;
-                    
-                }
-                else if(collisionR.hit){   
-                    currentCollision = collisionR;
-                    break;
-                }     
-                
-            }
-            if(currentCollision.distance < distanceToPlayer){
-                    Vector3 tangent = Vector3Normalize(Vector3CrossProduct((Vector3){0,1,0},currentCollision.normal));
-                    this->direction = tangent;
-                }
-            this->position.x += this->direction.x * this->speed * dt;
-            this->position.z += this->direction.z * this->speed * dt;
-
-            this->hitBox = (BoundingBox){
-                {
-                    this->position.x - this->size.x / 2,
-                    this->position.y - this->size.y / 2,
-                    this->position.z - this->size.z / 2
-                },
-                {
-                    this->position.x + this->size.x / 2,
-                    this->position.y + this->size.y / 2,
-                    this->position.z + this->size.z / 2
-                }
-            };
-            this ->sepperationBox = (BoundingBox){
-                        {
-                        this->position.x - (this->size.x + enemySepperation )/ 2,
-                        this->position.y - (this->size.y + enemySepperation)/ 2,
-                        this->position.z - (this->size.z + enemySepperation)/ 2
-                        },
-                        {
-                        this->position.x + (this->size.x + enemySepperation)/ 2,
-                        this->position.y + (this->size.y + enemySepperation)/ 2,
-                        this->position.z + (this->size.z + enemySepperation)/ 2
-                        }
-                        };
-        }
-    
-
-};
-
-class Button{
-    public:
-        Rectangle rect;
-        std::string string;
-        Vector2 textPos;
-        Color color = BLUE;
-
-    Button(int x, int y,int width,int height,std::string text){
-        this -> rect = Rectangle {(float)x,(float)y,(float)width,(float)height};
-        this -> string = text;
-        this ->textPos = (Vector2){(float)x + 10,(float)y+10};
-    }
-    Button(int x, int y,int width,int height,std::string text,Color colour){
-        this -> rect = Rectangle {(float)x,(float)y,(float)width,(float)height};
-        this -> string = text;
-        this ->textPos = (Vector2){(float)x + 10,(float)y+10};
-        this ->color = colour;
-    }
-
-    bool checkPressed(Vector2 mousePosition){
-        return CheckCollisionPointRec(mousePosition, this->rect)
-        && IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
-    }
-
-    void Draw(void){
-        DrawRectangleRec(this->rect,this->color);
-        DrawText(this->string.c_str(),(int)textPos.x,(int)textPos.y,24,WHITE);
-
-    }
-};
-
-
-Enemy enemies[MAXIMUM_ENEMIES];
-Bullet bullets[MAXIMUM_BULLETS];
 
 
 int main(void)
@@ -656,14 +389,14 @@ int main(void)
                         };
                         enemy.sepperationBox = (BoundingBox){
                         {
-                        enemy.position.x - (enemy.size.x + enemySepperation )/ 2,
-                        enemy.position.y - (enemy.size.y + enemySepperation)/ 2,
-                        enemy.position.z - (enemy.size.z + enemySepperation)/ 2
+                        enemy.position.x - (enemy.size.x + ENEMY_SEPPERATION )/ 2,
+                        enemy.position.y - (enemy.size.y + ENEMY_SEPPERATION)/ 2,
+                        enemy.position.z - (enemy.size.z + ENEMY_SEPPERATION)/ 2
                         },
                         {
-                        enemy.position.x + (enemy.size.x + enemySepperation)/ 2,
-                        enemy.position.y + (enemy.size.y + enemySepperation)/ 2,
-                        enemy.position.z + (enemy.size.z + enemySepperation)/ 2
+                        enemy.position.x + (enemy.size.x + ENEMY_SEPPERATION)/ 2,
+                        enemy.position.y + (enemy.size.y + ENEMY_SEPPERATION)/ 2,
+                        enemy.position.z + (enemy.size.z + ENEMY_SEPPERATION)/ 2
                         }
                         };
                     }
@@ -821,7 +554,7 @@ int main(void)
 }
 //Update the player body
 
-void UpdateBody(Body *body, float rot, char side, char forward, bool jumpPressed, bool crouchHold)
+void UpdateBody(Player *body, float rot, char side, char forward, bool jumpPressed, bool crouchHold)
 {
     Vector2 input = (Vector2){ (float)side, (float)-forward };
 
@@ -969,38 +702,6 @@ static void DrawLevel(void)
     }
 }
 
-void ShowLevelUpgrades(Body *player){
-    Button incSpeed(50, 50, 200, 100, "20\% speed \nincrease");
-    Button incMag(300, 50, 200, 100, "+2 mag increase");
-    Button decRel(550, 50, 200, 100, "30% reload \ndecrease");
-    Button incHealth(50,200,200,100,"Increase max \nhealth by 15\%");
-    if (player->magSize >= MAXIMUM_BULLETS){
-        incMag.color = GRAY;
-    }
-    incSpeed.Draw();
-    incMag.Draw();
-    decRel.Draw();
-    incHealth.Draw();
-    Vector2 mousePos = GetMousePosition();
-    if(incSpeed.checkPressed(mousePos)){
-        player->maxSpeed += player->maxSpeed*0.2f;
-        levelUp = false;
-    }
-    else if(incMag.checkPressed(mousePos) && (player->magSize < MAXIMUM_BULLETS)){
-        player->magSize += 2;
-        levelUp = false;
-    }
-    else if(decRel.checkPressed(mousePos)){
-        player->maxReloadTime -= player->maxReloadTime*0.3f;
-        player->reloadTime = player->maxReloadTime;
-        levelUp = false;
-    }
-    else if(incHealth.checkPressed(mousePos)){
-        player->maxHP += player->maxHP*0.15;
-        levelUp = false;
-    }
-    
-}
 
 void loadLevel(void){
     const int GRID_SIZE = 50;
