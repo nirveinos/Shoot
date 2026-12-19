@@ -20,7 +20,7 @@
 #define MAXIMUM_ENEMIES  20
 #define MAXIMUM_BULLETS  20
 #define MAXIMUM_BUILDINGS 200
-
+#define BORDERS 4
 ;
 struct Body{
     Vector3 position;
@@ -32,7 +32,7 @@ struct Body{
     float HP = 100.0f;
     float maxHP = 100.0f;
     float size = 2.0f;
-    int magSize = 10;
+    int magSize = 20;
     float reloadTime = 5.0f;
     float maxReloadTime = 5.0f;
 };
@@ -59,7 +59,7 @@ float headTimer = 0.0f;
 float walkLerp = 0.0f;
 float headLerp = STAND_HEIGHT;
 float enemySepperation = 1.5f;
-
+int levelEnemyCount = 5 + (2 * level);
 
 static void DrawLevel(void);
 static void UpdateCameraFPS(Camera *camera);
@@ -93,7 +93,7 @@ class Building{
         }
 };
 
-Building buildings[MAXIMUM_BUILDINGS];
+Building buildings[MAXIMUM_BUILDINGS + BORDERS];
 
 class Bullet {
 public:
@@ -114,7 +114,7 @@ public:
         Vector3 newposition;
         RayCollision closestHit = { 0 };
         closestHit.distance = travelDistance + 1.0f;
-        for (int i = 0; i < MAXIMUM_BUILDINGS; i++) {
+        for (int i = 0; i < MAXIMUM_BUILDINGS + BORDERS; i++) {
             RayCollision collision =
                 GetRayCollisionBox(ray, buildings[i].box);
 
@@ -307,26 +307,17 @@ int main(void)
    
     const int screenWidth = 800;
     const int screenHeight = 450;
-
-    InitWindow(screenWidth, screenHeight, "raylib [core] example - 3d camera fps");
+    SetRandomSeed((unsigned int)time(nullptr));
+    InitWindow(screenWidth, screenHeight, "Shoot");
     RenderTexture2D screenPlayer = LoadRenderTexture(800, 450);
     RenderTexture2D topView = LoadRenderTexture(160,160);
 
-    Rectangle screenRect = {
-        0, 0,
-        800,
-        -450
-    };
-    Rectangle miniMapRect = {
-        0,0,
-        160,
-        -160
-    };
-
+    Rectangle screenRect = {0, 0,800,-450};
+    Rectangle miniMapRect = {0,0,160,-160};
 
     Mesh gunMesh = GenMeshCube(0.3f, 0.3f, 0.8f);
     Model gunModel = LoadModelFromMesh(gunMesh);
-
+    //two cameras one controls the mini map and the other controls the whole actual screen
     Camera camera = { 0 };
     camera.fovy = 60.0f;
     camera.projection = CAMERA_PERSPECTIVE;
@@ -336,7 +327,7 @@ int main(void)
         player.position.z,
     };
     Camera miniMap = { 0 };
-    miniMap.fovy = 40.0f;
+    miniMap.fovy = 60.0f;
     miniMap.projection = CAMERA_ORTHOGRAPHIC;
     miniMap.position = (Vector3){player.position.x,100.0f,player.position.z};
     miniMap.up = (Vector3){0.0f,0.0f,-1.0f};
@@ -363,7 +354,7 @@ int main(void)
         ClearBackground(RAYWHITE);
         if (player.isAlive && !levelUp){
             if (enemyCount == 0) {
-                int levelEnemyCount = 5 + (2 * level);
+                levelEnemyCount = 5 + (2 * level);
                 float levelSpeed = 10.0f + (2.0f * level);
 
                 if (levelEnemyCount > MAXIMUM_ENEMIES)
@@ -519,7 +510,7 @@ int main(void)
                             }
                         }
                         enemy.awaydirection = (Vector3){0, 0, 0};
-                    for (int j = 0; j < MAXIMUM_BUILDINGS; j++)
+                    for (int j = 0; j < MAXIMUM_BUILDINGS + BORDERS; j++)
                     {
                         
                         Building& building = buildings[j];
@@ -715,17 +706,8 @@ int main(void)
                 }
                 
             }  
-            miniMap.position = (Vector3){
-                player.position.x,
-                100.0f,
-                player.position.z
-            };
-
-            miniMap.target = (Vector3){
-                player.position.x,
-                0.0f,
-                player.position.z
-            };
+            miniMap.position = (Vector3){player.position.x,100.0f,player.position.z};
+            miniMap.target = (Vector3){player.position.x,0.0f,player.position.z};
             if(!IsKeyDown(KEY_Z)){
                 UpdateCameraFPS(&camera);
                 if(!bulletsShot == player.magSize) gunDown=false;}
@@ -754,14 +736,33 @@ int main(void)
                     }
                 EndMode3D();
                 DrawCircle(GetScreenWidth()/2, GetScreenHeight()/2, 4, BLACK); // Crosshair
-                DrawText(TextFormat("Health:%.0f",player.HP), 20, 20, 24, GREEN);
-                DrawText(TextFormat("Enemies Left:%d",enemyCount), 20, 40, 24, BLACK);
-                DrawText(TextFormat("LEVEL:%d",level), 20, 60, 24, BLACK);
+                Rectangle healthEmp = {20,20,150,20};
+                float healthlevel = (player.HP/player.maxHP) * 150.0f;
+                Rectangle healthfull = {20,20,healthlevel,20};
+                DrawRectangleRec(healthEmp,DARKGRAY);
+                DrawRectangleRec(healthfull,GREEN);
+                for(int i = 0;i < levelEnemyCount;i++){
+                        Color colour = GRAY;
+                        int x = 20 + (i % 10) * 15;
+                        int y = 80 + (i / 10) * 15;
+                        if(enemies[i].alive)colour=RED;
+                        DrawRectangle(x,y,10,10,colour);
+                    }
+                DrawText(TextFormat("LEVEL:%d",level), 20, 120, 24, BLACK);
                 if (player.reloadTime != player.maxReloadTime){
-                    DrawText(TextFormat("RELOADING:%.0f",(player.reloadTime)), 20, 80, 24, BLACK);
+                    //DrawText(TextFormat("RELOADING:%.0f",(player.reloadTime)), 20, 80, 24, BLACK);
+                    DrawRectangle(20,50,150,20,GRAY);
+                    DrawRectangle(20,50,(player.reloadTime/player.maxReloadTime) * 150,20,WHITE);
                 }
                 else{
-                    DrawText(TextFormat("AMMO LEFT:%d",(player.magSize - bulletsShot)), 20, 80, 24, BLACK);
+                    //DrawText(TextFormat("AMMO LEFT:%d",(player.magSize - bulletsShot)), 20, 80, 24, BLACK);
+                    for(int i = 0;i < player.magSize;i++){
+                        Color colour = GRAY;
+                        int x = 20 + (i % 10) * 15;
+                        int y = 48 + (i / 10) * 15;
+                        if(i >= bulletsShot)colour=GOLD;
+                        DrawRectangle(x,y,10,10,colour);
+                    }
                 }
             EndTextureMode();
             
@@ -793,7 +794,7 @@ int main(void)
                 EndMode3D();
             EndTextureMode();
         
-        ClearBackground(BLACK);
+        ClearBackground(WHITE);
 
         DrawTextureRec(screenPlayer.texture,
                     screenRect, (Vector2){0, 0}, WHITE);
@@ -957,7 +958,7 @@ static void DrawLevel(void)
         DrawSphere(bullets[i].position,bullets[i].radius,GOLD);
         }
     }
-    for(int i = 0; i < MAXIMUM_BUILDINGS;i++){
+    for(int i = 0; i < MAXIMUM_BUILDINGS + BORDERS;i++){
         buildings[i].Draw(BLUE);
     }
 
@@ -1028,5 +1029,17 @@ void loadLevel(void){
                 currentIndex++;
             }
         }
-}
+    }
+    Building wall1 = Building((Vector3){-132.5f,10.0f,-2.50f},{10.0f,20.0f,250.0f});
+    buildings[currentIndex] = wall1;
+    currentIndex++;
+    Building wall2 = Building((Vector3){127.5f,10.0f,-2.50f},{10.0f,20.0f,250.0f});
+    buildings[currentIndex] = wall2;
+    currentIndex++;
+    Building wall3 = Building((Vector3){-2.5f,10.0f,-132.50f},{250.0f,20.0f,10.0f});
+    buildings[currentIndex] = wall3;
+    currentIndex++;
+    Building wall4 = Building((Vector3){-2.5f,10.0f,127.5f},{250.0f,20.0f,10.0f});
+    buildings[currentIndex] = wall4;
+
 }   
