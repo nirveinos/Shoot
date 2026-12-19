@@ -769,7 +769,27 @@ int main(void)
                 ClearBackground(RAYWHITE);
                 BeginMode3D(miniMap);
                     DrawLevel();
-                    DrawSphere(player.position,1.0f,MAGENTA);
+                    float angle = lookRotation.x;
+
+                Vector3 tip = {
+                    player.position.x - sinf(angle) * 2.0f,
+                    player.position.y + 0.2f,
+                    player.position.z - cosf(angle) * 2.0f
+                };
+
+                Vector3 leftL = {
+                    player.position.x - sinf(angle + 2.5f) * 2.0f,
+                    player.position.y + 0.2f,
+                    player.position.z - cosf(angle + 2.5f) * 2.0f
+                };
+
+                Vector3 rightL = {
+                    player.position.x - sinf(angle - 2.5f) * 2.0f,
+                    player.position.y + 0.2f,
+                    player.position.z - cosf(angle - 2.5f) * 2.0f
+                };
+
+                DrawTriangle3D(tip, leftL, rightL, MAGENTA);
                 EndMode3D();
             EndTextureMode();
         
