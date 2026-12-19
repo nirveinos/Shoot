@@ -24,15 +24,15 @@ Vector2 lookRotation = { 0 };
 Vector2 lean = { 0 };
 float headTimer = 0.0f;
 float walkLerp = 0.0f;
-float headLerp = STAND_HEIGHT;
 int levelEnemyCount = 5 + (2 * level);
 
 static void DrawLevel(void);
 static void UpdateCameraFPS(Camera *camera);
 static void UpdateBody(Player *body, float rot, char side, char forward, bool jumpPressed, bool crouchHold);
 void loadLevel(void);
-
-
+void checkPlayerCollisions(Building& building);
+void checkCollisionEnemyWall(Building& building , Enemy& enemy);
+void CheckCollisionEnemyEnemy(Enemy& enemy1,Enemy&enemy2);
 
 
 int main(void)
@@ -56,7 +56,7 @@ int main(void)
     camera.projection = CAMERA_PERSPECTIVE;
     camera.position = (Vector3){
         player.position.x,
-        player.position.y + (BOTTOM_HEIGHT + headLerp),
+        player.position.y + (BOTTOM_HEIGHT + player.headLerp),
         player.position.z,
     };
     Camera miniMap = { 0 };
@@ -68,7 +68,7 @@ int main(void)
     UpdateCameraFPS(&camera);
     DisableCursor();
     SetTargetFPS(60);
-
+    player.UpdatePlayerBox();
     // Main game loop
     while (!WindowShouldClose()) 
        
@@ -166,25 +166,13 @@ int main(void)
                     gunDown = false;
                 }
             }
-            UpdateBody(&player, lookRotation.x, sideway, forward, IsKeyPressed(KEY_SPACE), crouching);
-
-            BoundingBox playerBox =  {
-            {
-                player.position.x - player.size,
-                player.position.y - headLerp,
-                player.position.z - player.size
-            },
-            {
-                player.position.x + player.size,
-                player.position.y + headLerp,
-                player.position.z + player.size  
-            }
-            };
             
-            headLerp = Lerp(headLerp, (crouching ? CROUCH_HEIGHT : STAND_HEIGHT), 20.0f*delta);
+
+            
+            player.headLerp = Lerp(player.headLerp, (crouching ? CROUCH_HEIGHT : STAND_HEIGHT), 20.0f*delta);
             camera.position = (Vector3){
                 player.position.x,
-                player.position.y + (BOTTOM_HEIGHT + headLerp),
+                player.position.y + (BOTTOM_HEIGHT + player.headLerp),
                 player.position.z,
             };
 
@@ -202,7 +190,8 @@ int main(void)
 
             lean.x = Lerp(lean.x, sideway*0.02f, 10.0f*delta);
             lean.y = Lerp(lean.y, forward*0.015f, 10.0f*delta);
-            
+            UpdateBody(&player, lookRotation.x, sideway, forward, IsKeyPressed(KEY_SPACE), crouching);
+            player.UpdatePlayerBox();
             for(int i = 0; i < player.magSize; i++){
                     if(bullets[i].active){
                         Bullet& current_bullet = bullets[i];
@@ -221,7 +210,7 @@ int main(void)
                 if(enemies[i].alive){
                     enemies[i].MoveTowardsPlayer(player.position);
                     Enemy& enemy = enemies[i];
-                    BoundingBox enemyBox = enemy.hitBox;
+                    BoundingBox enemyBox = enemy.box;
                         for(int i = 0; i < player.magSize; i++){
                             if (bullets[i].active){
                                 if(CheckCollisionBoxSphere(enemyBox,bullets[i].position,bullets[i].radius)){
@@ -236,7 +225,7 @@ int main(void)
                             }
                             
                         }
-                        if(CheckCollisionBoxes(playerBox,enemyBox)){
+                        if(CheckCollisionBoxes(player.box,enemyBox)){
                             player.HP -= 2*delta;
                             if (player.HP <= 0){
                                 player.isAlive = false;
@@ -247,162 +236,22 @@ int main(void)
                     {
                         
                         Building& building = buildings[j];
-                        if (CheckCollisionBoxes(playerBox, building.box)){
-                            float overlapX = fminf(
-                                playerBox.max.x - building.box.min.x,
-                                building.box.max.x - playerBox.min.x
-                            );
+                        checkPlayerCollisions(building);
 
-                            float overlapZ = fminf(
-                                playerBox.max.z - building.box.min.z,
-                                building.box.max.z - playerBox.min.z
-                            );
-
-                            if (overlapX < overlapZ){
-                                if (player.position.x < building.position.x){
-                                    player.position.x -= overlapX;
-                                }
-                                else{
-                                    player.position.x += overlapX;
-                                }
-
-                                player.velocity.x = 0.0f;
-                            }
-                            else{
-                                if (player.position.z < building.position.z){
-                                    player.position.z -= overlapZ;
-                                }
-                                else{
-                                    player.position.z += overlapZ;
-                                }
-
-                                player.velocity.z = 0.0f;
-                            }
-
-                            playerBox = {
-                                {
-                                    player.position.x - player.size,
-                                    player.position.y - headLerp,
-                                    player.position.z - player.size
-                                },
-                                {
-                                    player.position.x + player.size,
-                                    player.position.y + headLerp,
-                                    player.position.z + player.size
-                                }
-                            };
-                        }
-
-                        if (!CheckCollisionBoxes(enemy.hitBox, building.box))
-                            continue;
-
+                        checkCollisionEnemyWall(building ,enemy);
                         
-                        float overlapX = fminf(
-                            enemy.hitBox.max.x - building.box.min.x,
-                            building.box.max.x - enemy.hitBox.min.x
-                        );
-
-                        float overlapZ = fminf(
-                            enemy.hitBox.max.z - building.box.min.z,
-                            building.box.max.z - enemy.hitBox.min.z
-                        );
-
-                        
-                        if (overlapX < overlapZ){
-                        
-                            if (enemy.position.x < building.position.x){
-                                enemy.position.x = building.box.min.x - enemy.size.x / 2.0f;
-                            }
-                            else{
-                                enemy.position.x = building.box.max.x + enemy.size.x / 2.0f;
-                            }
-                        }
-                        else{
-                            if (enemy.position.z < building.position.z){
-                                enemy.position.z = building.box.min.z - enemy.size.z / 2.0f;
-                            }
-                            else{    
-                                enemy.position.z = building.box.max.z + enemy.size.z / 2.0f;
-                            }
-                        }
-                        enemy.hitBox = {
-                            {
-                                enemy.position.x - enemy.size.x / 2.0f,
-                                enemy.position.y - enemy.size.y / 2.0f,
-                                enemy.position.z - enemy.size.z / 2.0f
-                            },
-                            {
-                                enemy.position.x + enemy.size.x / 2.0f,
-                                enemy.position.y + enemy.size.y / 2.0f,
-                                enemy.position.z + enemy.size.z / 2.0f
-                            }
-                        };
                     }
                     for (int j = i + 1; j < MAXIMUM_ENEMIES; j++) {
                         if (j == i || !enemies[j].alive) {
                             continue;
                         }
-
-                         if (!CheckCollisionBoxes(enemy.sepperationBox, enemies[j].sepperationBox))
-                            continue;
-
-                        
-                        float overlapX = fminf(
-                            enemy.sepperationBox.max.x - enemies[j].sepperationBox.min.x,
-                            enemies[j].sepperationBox.max.x - enemy.sepperationBox.min.x
-                        );
-
-                        float overlapZ = fminf(
-                            enemy.sepperationBox.max.z - enemies[j].sepperationBox.min.z,
-                            enemies[j].sepperationBox.max.z - enemy.sepperationBox.min.z
-                        );
-
-                        
-                        if (overlapX < overlapZ){
-                        
-                            if (enemy.position.x < enemies[j].position.x){
-                                enemy.position.x = enemies[j].sepperationBox.min.x - enemy.size.x / 2.0f;
-                            }
-                            else{
-                                enemy.position.x = enemies[j].sepperationBox.max.x + enemy.size.x / 2.0f;
-                            }
-                        }
-                        else{
-                            if (enemy.position.z < enemies[j].position.z){
-                                enemy.position.z = enemies[j].sepperationBox.min.z - enemy.size.z / 2.0f;
-                            }
-                            else{    
-                                enemy.position.z = enemies[j].sepperationBox.max.z + enemy.size.z / 2.0f;
-                            }
-                        }
-                        enemy.hitBox = {
-                            {
-                                enemy.position.x - enemy.size.x / 2.0f,
-                                enemy.position.y - enemy.size.y / 2.0f,
-                                enemy.position.z - enemy.size.z / 2.0f
-                            },
-                            {
-                                enemy.position.x + enemy.size.x / 2.0f,
-                                enemy.position.y + enemy.size.y / 2.0f,
-                                enemy.position.z + enemy.size.z / 2.0f
-                            }
-                        };
-                        enemy.sepperationBox = (BoundingBox){
-                        {
-                        enemy.position.x - (enemy.size.x + ENEMY_SEPPERATION )/ 2,
-                        enemy.position.y - (enemy.size.y + ENEMY_SEPPERATION)/ 2,
-                        enemy.position.z - (enemy.size.z + ENEMY_SEPPERATION)/ 2
-                        },
-                        {
-                        enemy.position.x + (enemy.size.x + ENEMY_SEPPERATION)/ 2,
-                        enemy.position.y + (enemy.size.y + ENEMY_SEPPERATION)/ 2,
-                        enemy.position.z + (enemy.size.z + ENEMY_SEPPERATION)/ 2
-                        }
-                        };
+                        Enemy& checkingEnemy = enemies[j];
+                        CheckCollisionEnemyEnemy(enemy,checkingEnemy);
                     }
                     
                 }
             }
+            
             if(!healthbox.isSpawned){
                 if(healthbox.SpawnCounter >= healthbox.SpawnInterval){
                     healthbox.position.x = GetRandomValue(-125,125);
@@ -426,7 +275,7 @@ int main(void)
                         healthbox.position.z + 1.0f
                     }
                 };
-                if (CheckCollisionBoxes(healthboxBox,playerBox)){
+                if (CheckCollisionBoxes(healthboxBox,player.box)){
                     healthbox.isSpawned =false;
                     if(player.HP + 20 > player.maxHP){
                         player.HP = player.maxHP;
@@ -450,7 +299,7 @@ int main(void)
                 camera.position = (Vector3){player.position.x,104.9f,player.position.z};
                 camera.fovy = 100;
                 gunDown = true;
-                DrawCubeV(player.position,(Vector3){player.size,player.size,player.size},BLACK);
+                DrawCubeV(player.position,player.size,BLACK);
             }
 
             BeginTextureMode(screenPlayer);
@@ -702,8 +551,160 @@ static void DrawLevel(void)
     }
 }
 
+void checkPlayerCollisions(Building& building){
+    if (CheckCollisionBoxes(player.box, building.box)){
+        float overlapX = fminf(
+            player.box.max.x - building.box.min.x,
+            building.box.max.x - player.box.min.x
+        );
+
+        float overlapZ = fminf(
+            player.box.max.z - building.box.min.z,
+            building.box.max.z - player.box.min.z
+        );
+
+        if (overlapX < overlapZ){
+            if (player.position.x < building.position.x){
+                player.position.x -= overlapX;
+            }
+            else{
+                player.position.x += overlapX;
+            }
+
+            player.velocity.x = 0.0f;
+        }
+        else{
+            if (player.position.z < building.position.z){
+                player.position.z -= overlapZ;
+            }
+            else{
+                player.position.z += overlapZ;
+            }
+
+            player.velocity.z = 0.0f;
+        }
+
+        player.box = {
+            {
+                player.position.x - player.size.x,
+                player.position.y - player.headLerp,
+                player.position.z - player.size.x
+            },
+            {
+                player.position.x + player.size.x,
+                player.position.y + player.headLerp,
+                player.position.z + player.size.x
+            }
+        };
+    }
+}
+
+void checkCollisionEnemyWall(Building& building , Enemy& enemy){
+    if (!CheckCollisionBoxes(enemy.box, building.box))return;
+    
+    float overlapX = fminf(
+        enemy.box.max.x - building.box.min.x,
+        building.box.max.x - enemy.box.min.x
+    );
+
+    float overlapZ = fminf(
+        enemy.box.max.z - building.box.min.z,
+        building.box.max.z - enemy.box.min.z
+    );
+
+    
+    if (overlapX < overlapZ){
+    
+        if (enemy.position.x < building.position.x){
+            enemy.position.x = building.box.min.x - enemy.size.x / 2.0f;
+        }
+        else{
+            enemy.position.x = building.box.max.x + enemy.size.x / 2.0f;
+        }
+    }
+    else{
+        if (enemy.position.z < building.position.z){
+            enemy.position.z = building.box.min.z - enemy.size.z / 2.0f;
+        }
+        else{    
+            enemy.position.z = building.box.max.z + enemy.size.z / 2.0f;
+        }
+    }
+    enemy.box = {
+    {
+        enemy.position.x - enemy.size.x / 2.0f,
+        enemy.position.y - enemy.size.y / 2.0f,
+        enemy.position.z - enemy.size.z / 2.0f
+    },
+    {
+        enemy.position.x + enemy.size.x / 2.0f,
+        enemy.position.y + enemy.size.y / 2.0f,
+        enemy.position.z + enemy.size.z / 2.0f
+    }
+};
+}
+
+void CheckCollisionEnemyEnemy(Enemy& enemy1,Enemy&enemy2){
+    if (!CheckCollisionBoxes(enemy1.sepperationBox, enemy2.sepperationBox))
+        return;
+
+    
+    float overlapX = fminf(
+        enemy1.sepperationBox.max.x - enemy2.sepperationBox.min.x,
+        enemy2.sepperationBox.max.x - enemy1.sepperationBox.min.x
+    );
+
+    float overlapZ = fminf(
+        enemy1.sepperationBox.max.z - enemy2.sepperationBox.min.z,
+        enemy2.sepperationBox.max.z - enemy1.sepperationBox.min.z
+    );
+
+    
+    if (overlapX < overlapZ){
+    
+        if (enemy1.position.x < enemy2.position.x){
+            enemy1.position.x = enemy2.sepperationBox.min.x - enemy1.size.x / 2.0f;
+        }
+        else{
+            enemy1.position.x = enemy2.sepperationBox.max.x + enemy1.size.x / 2.0f;
+        }
+    }
+    else{
+        if (enemy1.position.z < enemy2.position.z){
+            enemy1.position.z = enemy2.sepperationBox.min.z - enemy1.size.z / 2.0f;
+        }
+        else{    
+            enemy1.position.z = enemy2.sepperationBox.max.z + enemy1.size.z / 2.0f;
+        }
+    }
+    enemy1.box = {
+        {
+            enemy1.position.x - enemy1.size.x / 2.0f,
+            enemy1.position.y - enemy1.size.y / 2.0f,
+            enemy1.position.z - enemy1.size.z / 2.0f
+        },
+        {
+            enemy1.position.x + enemy1.size.x / 2.0f,
+            enemy1.position.y + enemy1.size.y / 2.0f,
+            enemy1.position.z + enemy1.size.z / 2.0f
+        }
+    };
+    enemy1.sepperationBox = (BoundingBox){
+    {
+    enemy1.position.x - (enemy1.size.x + ENEMY_SEPPERATION )/ 2,
+    enemy1.position.y - (enemy1.size.y + ENEMY_SEPPERATION)/ 2,
+    enemy1.position.z - (enemy1.size.z + ENEMY_SEPPERATION)/ 2
+    },
+    {
+    enemy1.position.x + (enemy1.size.x + ENEMY_SEPPERATION)/ 2,
+    enemy1.position.y + (enemy1.size.y + ENEMY_SEPPERATION)/ 2,
+    enemy1.position.z + (enemy1.size.z + ENEMY_SEPPERATION)/ 2
+    }
+    };
+}
 
 void loadLevel(void){
+    
     const int GRID_SIZE = 50;
     const float TILE_SIZE = 5.0f;
     int buildingsSpawned = 0;

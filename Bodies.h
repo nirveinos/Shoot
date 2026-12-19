@@ -5,11 +5,16 @@
 
 
 
-class Building{
+class Body{
     public:
         Vector3 position;
         Vector3 size;
         BoundingBox box;
+    Body();
+};      
+
+class Building : public Body{
+    public:
 
         Building();
         Building(Vector3 position,Vector3 size);
@@ -36,14 +41,11 @@ public:
 };
 
 
-class Enemy{
+class Enemy : public Body{
     public:
-        Vector3 position;
         Vector3 direction;
         float speed = 10.0f;
-        Vector3 size = {2,2,2};
         bool alive = false;
-        BoundingBox hitBox;
         BoundingBox sepperationBox;
         Vector3 awaydirection = {0,0,0};
     Enemy();
@@ -55,19 +57,23 @@ class Enemy{
 
 };
 
-struct Player{
-    Vector3 position;
-    Vector3 velocity;
-    Vector3 dir;
-    float maxSpeed = 20.0f;
-    bool isGrounded;
-    bool isAlive = true;
-    float HP = 100.0f;
-    float maxHP = 100.0f;
-    float size = 2.0f;
-    int magSize = 20;
-    float reloadTime = 5.0f;
-    float maxReloadTime = 5.0f;
+class Player : public Body{
+    public:
+        Vector3 velocity;
+        Vector3 dir;
+        float maxSpeed = 20.0f;
+        bool isGrounded;
+        bool isAlive = true;
+        float HP = 100.0f;
+        float maxHP = 100.0f;
+        int magSize = 20;
+        float reloadTime = 5.0f;
+        float maxReloadTime = 5.0f;
+        float headLerp = STAND_HEIGHT;
+
+        Player();
+        
+        void UpdatePlayerBox();
 };
 
 struct HealthBox{

@@ -4,11 +4,12 @@
 #include "constants.h"
 
 
+Body::Body(){};
 Building::Building(){}
 Building::Building(Vector3 position,Vector3 size){
     this -> position = position;
     this -> size = size;
-    this->box = (BoundingBox){
+    box = (BoundingBox){
         {position.x - (size.x/2),
         position.y - (size.y/2),
         position.z - (size.z/2)},
@@ -19,7 +20,7 @@ Building::Building(Vector3 position,Vector3 size){
     };
 }
 void Building::Draw(Color colour){
-    DrawCubeV(this->position,this->size,colour);
+    DrawCubeV(position,size,colour);
 }
 
 
@@ -81,33 +82,36 @@ void Bullet::Update() {
 
 
 Enemy::Enemy() {
-position = {0, 0, 0};
+    position = {0, 0, 0};
+    size = {2.0f,2.0f,2.0f};
 }
 Enemy::Enemy(Vector3 Nposition){
-    this->position = Nposition;
-    this->position.y = 0.0f + (this->size.y/2);
-    this ->hitBox = (BoundingBox){
+    position = Nposition;
+    size = {2.0f,2.0f,2.0f};
+    position.y = 0.0f + (size.y/2);
+    
+    this ->box = (BoundingBox){
                     {
-                    this->position.x - this->size.x / 2,
-                    this->position.y - this->size.y / 2,
-                    this->position.z - this->size.z / 2
+                    position.x - size.x / 2,
+                    position.y - size.y / 2,
+                    position.z - size.z / 2
                     },
                     {
-                    this->position.x + this->size.x / 2,
-                    this->position.y + this->size.y / 2,
-                    this->position.z + this->size.z / 2
+                    position.x + size.x / 2,
+                    position.y + size.y / 2,
+                    position.z + size.z / 2
                     }
                         };
     this ->sepperationBox = (BoundingBox){
                     {
-                    this->position.x - (this->size.x + ENEMY_SEPPERATION) / 2,
-                    this->position.y - (this->size.y + ENEMY_SEPPERATION)/ 2,
-                    this->position.z - (this->size.z + ENEMY_SEPPERATION)/ 2
+                    position.x - (size.x + ENEMY_SEPPERATION) / 2,
+                    position.y - (size.y + ENEMY_SEPPERATION)/ 2,
+                    position.z - (size.z + ENEMY_SEPPERATION)/ 2
                     },
                     {
-                    this->position.x + (this->size.x + ENEMY_SEPPERATION)/ 2,
-                    this->position.y + (this->size.y + ENEMY_SEPPERATION)/ 2,
-                    this->position.z + (this->size.z + ENEMY_SEPPERATION)/ 2
+                    position.x + (size.x + ENEMY_SEPPERATION)/ 2,
+                    position.y + (size.y + ENEMY_SEPPERATION)/ 2,
+                    position.z + (size.z + ENEMY_SEPPERATION)/ 2
                     }
                         };
 }
@@ -115,20 +119,20 @@ void Enemy::MoveTowardsPlayer(Vector3 playerPosition)
     {
         float dt = GetFrameTime();
 
-        Vector3 toPlayer = Vector3Subtract(playerPosition, this->position);
+        Vector3 toPlayer = Vector3Subtract(playerPosition, position);
         toPlayer.y = 0.0f;
         float distanceToPlayer = Vector3Length(toPlayer);
         RayCollision currentCollision = {};
         if (Vector3Length(toPlayer) > 0.001f)
             toPlayer = Vector3Normalize(toPlayer);
-        Ray toPlayerRayLeft = {this->hitBox.min,toPlayer};
-        Ray toPlayerRayRight = {this->hitBox.max,toPlayer};
+        Ray toPlayerRayLeft = {box.min,toPlayer};
+        Ray toPlayerRayRight = {box.max,toPlayer};
 
-        Vector3 moveDirection = Vector3Add(toPlayer, this->awaydirection);
+        Vector3 moveDirection = Vector3Add(toPlayer, awaydirection);
         moveDirection.y = 0.0f;
 
         if (Vector3Length(moveDirection) > 0.001f)
-            this->direction = Vector3Normalize(moveDirection);
+            direction = Vector3Normalize(moveDirection);
         for(int i = 0; i < MAXIMUM_BUILDINGS; i++){
             Building& building = buildings[i];
             RayCollision collisionL = GetRayCollisionBox(toPlayerRayLeft,building.box);
@@ -146,36 +150,51 @@ void Enemy::MoveTowardsPlayer(Vector3 playerPosition)
         }
         if(currentCollision.distance < distanceToPlayer){
                 Vector3 tangent = Vector3Normalize(Vector3CrossProduct((Vector3){0,1,0},currentCollision.normal));
-                this->direction = tangent;
+                direction = tangent;
             }
-        this->position.x += this->direction.x * this->speed * dt;
-        this->position.z += this->direction.z * this->speed * dt;
+        position.x += direction.x * speed * dt;
+        position.z += direction.z * speed * dt;
 
-        this->hitBox = (BoundingBox){
+        box = (BoundingBox){
             {
-                this->position.x - this->size.x / 2,
-                this->position.y - this->size.y / 2,
-                this->position.z - this->size.z / 2
+                position.x - size.x / 2,
+                position.y - size.y / 2,
+                position.z - size.z / 2
             },
             {
-                this->position.x + this->size.x / 2,
-                this->position.y + this->size.y / 2,
-                this->position.z + this->size.z / 2
+                position.x + size.x / 2,
+                position.y + size.y / 2,
+                position.z + size.z / 2
             }
         };
         this ->sepperationBox = (BoundingBox){
                     {
-                    this->position.x - (this->size.x + ENEMY_SEPPERATION )/ 2,
-                    this->position.y - (this->size.y + ENEMY_SEPPERATION)/ 2,
-                    this->position.z - (this->size.z + ENEMY_SEPPERATION)/ 2
+                    position.x - (size.x + ENEMY_SEPPERATION )/ 2,
+                    position.y - (size.y + ENEMY_SEPPERATION)/ 2,
+                    position.z - (size.z + ENEMY_SEPPERATION)/ 2
                     },
                     {
-                    this->position.x + (this->size.x + ENEMY_SEPPERATION)/ 2,
-                    this->position.y + (this->size.y + ENEMY_SEPPERATION)/ 2,
-                    this->position.z + (this->size.z + ENEMY_SEPPERATION)/ 2
+                    position.x + (size.x + ENEMY_SEPPERATION)/ 2,
+                    position.y + (size.y + ENEMY_SEPPERATION)/ 2,
+                    position.z + (size.z + ENEMY_SEPPERATION)/ 2
                     }
                     };
     }
     
-
-
+Player::Player(){
+    size = (Vector3){2.0f,2.0f,2.0f};
+};
+void Player::UpdatePlayerBox(){
+    box = {
+        {
+            position.x - size.x,
+            position.y,
+            position.z - size.x
+        },
+        {
+            position.x + size.x,
+            position.y + BOTTOM_HEIGHT + 2.0f * headLerp,
+            position.z + size.x
+        }
+    };
+}
