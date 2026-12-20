@@ -210,9 +210,10 @@ int main(void)
                         for(int i = 0; i < player.magSize; i++){
                             if (bullets[i].active){
                                 if(CheckCollisionBoxSphere(enemyBox,bullets[i].position,bullets[i].radius)){
-                                    enemy.alive = false;
+                                    
                                     bullets[i].active = false;
-                                    enemyCount --;
+                                    enemy.Damage(bullets[i].damage);
+                                    if(!enemy.alive)enemyCount--;
                                     if (enemyCount == 0){
                                         level ++;
                                         levelUp = true;
@@ -222,7 +223,7 @@ int main(void)
                             
                         }
                         if(CheckCollisionBoxes(player.box,enemyBox)){
-                            player.HP -= 2*delta;
+                            player.HP -= enemy.damagePerSecond*delta;
                             if (player.HP <= 0){
                                 player.isAlive = false;
                             }
@@ -521,7 +522,7 @@ static void DrawLevel(void)
             }
             else if (!(y & 1) && !(x & 1))
             {
-                DrawPlane((Vector3){ x*tileSize, 0.0f, y*tileSize}, (Vector2){ tileSize, tileSize }, LIGHTGRAY);
+                DrawPlane((Vector3){ x*tileSize, 0.0f, y*tileSize}, (Vector2){ tileSize, tileSize }, {2,150,240,255});
             }
         }
     }
@@ -530,9 +531,7 @@ static void DrawLevel(void)
     const Color towerColor = (Color){ 150, 200, 200, 255 };
     //draw enemies
     for(int i = 0; i < MAXIMUM_ENEMIES;i++){
-        if(enemies[i].alive){
-        DrawCubeV(enemies[i].position,enemies[i].size,RED);
-        }
+        if((enemies[i].alive))enemies[i].draw();
     }
     //draw bullets
     for(int i = 0; i < player.magSize;i++){
@@ -541,13 +540,12 @@ static void DrawLevel(void)
         }
     }
     for(int i = 0; i < MAXIMUM_BUILDINGS + BORDERS;i++){
-        buildings[i].Draw(BLUE);
+        buildings[i].draw();
     }
 
-    //DrawSphere((Vector3){ 300.0f, 300.0f, 0.0f }, 100.0f, (Color){ 255, 0, 0, 255 });
 
     if (healthbox.isSpawned){
-        DrawCubeV(healthbox.position,(Vector3){2,2,2},PURPLE);
+        healthbox.draw();
     }
 }
 

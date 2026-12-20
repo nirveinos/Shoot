@@ -5,10 +5,18 @@
 #include <cmath>
 
 Body::Body(){};
-Building::Building(){}
+void Body::draw(void){
+    DrawCubeV(position,size,colour);
+    DrawCubeWiresV(position,size,BLACK);
+}
+
+Building::Building(){
+    colour = (Color){ 12, 14, 19, 255 };
+}
 Building::Building(Vector3 position,Vector3 size){
     this -> position = position;
     this -> size = size;
+    colour = (Color){ 12, 14, 19, 255 };
     box = (BoundingBox){
         {position.x - (size.x/2),
         position.y - (size.y/2),
@@ -19,9 +27,7 @@ Building::Building(Vector3 position,Vector3 size){
         position.z + (size.z/2)}
     };
 }
-void Building::Draw(Color colour){
-    DrawCubeV(position,size,colour);
-}
+
 
 
 Building buildings[MAXIMUM_BUILDINGS + BORDERS];
@@ -84,12 +90,13 @@ void Bullet::Update() {
 Enemy::Enemy() {
     position = {0, 0, 0};
     size = {2.0f,2.0f,2.0f};
+    colour = RED;
 }
 Enemy::Enemy(Vector3 Nposition){
     position = Nposition;
     size = {2.0f,2.0f,2.0f};
     position.y = 0.0f + (size.y/2);
-    
+    colour = RED;
     box = (BoundingBox){
         {
         position.x - size.x / 2,
@@ -230,6 +237,14 @@ void Enemy::MoveTowardsPlayer(Vector3 playerPosition)
     };
 }
 
+void Enemy::Damage(float amt){
+    HP -= amt;
+    if(HP <= 0.0f){
+        HP = 0.0f;
+        alive = false;
+    }
+}
+
     
 Player::Player(){
     size = (Vector3){2.0f,2.0f,2.0f};
@@ -247,4 +262,10 @@ void Player::UpdatePlayerBox(){
             position.z + size.x
         }
     };
+}
+
+HealthBox::HealthBox(){
+    position = (Vector3){0.0f,1.0f,0.0f};
+    size = (Vector3){2.0f,2.0f,2.0f};
+    colour = (Color)PURPLE;
 }

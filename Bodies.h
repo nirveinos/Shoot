@@ -9,17 +9,17 @@ class Body{
         Vector3 position;
         Vector3 size;
         BoundingBox box;
+        Color colour = BLACK;
     Body();
+    void draw(void);
 };      
 
 class Building : public Body{
     public:
-
         Building();
         Building(Vector3 position,Vector3 size);
 
 
-        void Draw(Color colour);
 };
 
 extern Building buildings[MAXIMUM_BUILDINGS + BORDERS];
@@ -34,6 +34,7 @@ public:
     float radius = 0.1f;
     int collisionCounter = 0;
     int collisionMax = 2;
+    float damage = 20.0f;
 
 
     void Update();
@@ -47,15 +48,14 @@ class Enemy : public Body{
         bool alive = false;
         BoundingBox sepperationBox;
         Vector3 awaydirection = {0,0,0};
-        bool tangentChecked = false;;
-        bool Xflipped = false;
+        float damagePerSecond = 5.0f;
+        float HP = 20;
     Enemy();
     Enemy(Vector3 Nposition);
 
 
-    void MoveTowardsPlayer(Vector3 playerPosition);
-    
-
+    void MoveTowardsPlayer(Vector3 playerPosition); 
+    void Damage(float amt);
 };
 
 class Player : public Body{
@@ -77,11 +77,12 @@ class Player : public Body{
         void UpdatePlayerBox();
 };
 
-struct HealthBox{
-    bool isSpawned = false;
-    float SpawnCounter = 0.0f;
-    float SpawnInterval = 10.0f;
-    Vector3 position = {0, 1, 0};
+class HealthBox : public Body{
+    public:
+        bool isSpawned = false;
+        float SpawnCounter = 0.0f;
+        float SpawnInterval = 10.0f;
+        HealthBox();
 };
 
 extern Enemy enemies[MAXIMUM_ENEMIES];
