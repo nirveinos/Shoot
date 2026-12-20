@@ -138,7 +138,7 @@ int main(void)
             char forward = (IsKeyDown(KEY_W) - IsKeyDown(KEY_S));
             bool crouching = IsKeyDown(KEY_LEFT_CONTROL);
             float delta = GetFrameTime();
-
+            if(IsKeyPressed(KEY_R))bulletsShot = player.magSize;
             if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
                 
                 for (int i = 0; i < player.magSize; i++) {
@@ -196,13 +196,8 @@ int main(void)
             for(int i = 0; i < player.magSize; i++){
                     if(bullets[i].active){
                         Bullet& current_bullet = bullets[i];
-                        if(current_bullet.position.y < 0 ||current_bullet.position.y > 30 ||current_bullet.position.x < -125 || current_bullet.position.x > 125 ||current_bullet.position.z < -125 ||current_bullet.position.z > 125){
-                            current_bullet.active = false;
+                        current_bullet.Update();
                         
-                        }
-                        else{
-                            current_bullet.Update();
-                        }
                          
                     }
                 }
