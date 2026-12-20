@@ -4,6 +4,11 @@
 #include "constants.h"
 
 
+enum enemyTypes{
+    REGULAR,
+    CRAWLER
+};
+
 class Body{
     public:
         Vector3 position;
@@ -41,23 +46,6 @@ public:
 };
 
 
-class Enemy : public Body{
-    public:
-        Vector3 direction;
-        float speed = 10.0f;
-        bool alive = false;
-        BoundingBox sepperationBox;
-        Vector3 awaydirection = {0,0,0};
-        float damagePerSecond = 5.0f;
-        float HP = 20;
-    Enemy();
-    Enemy(Vector3 Nposition);
-
-
-    void MoveTowardsPlayer(Vector3 playerPosition); 
-    void Damage(float amt);
-};
-
 class Player : public Body{
     public:
         Vector3 velocity;
@@ -66,6 +54,7 @@ class Player : public Body{
         bool isGrounded;
         bool isAlive = true;
         float HP = 100.0f;
+        bool crouching = false;
         float maxHP = 100.0f;
         int magSize = 10;
         float reloadTime = 5.0f;
@@ -77,6 +66,27 @@ class Player : public Body{
         
         void UpdatePlayerBox();
 };
+
+
+class Enemy : public Body{
+    public:
+        Vector3 direction;
+        float speed = 10.0f;
+        bool alive = true;
+        BoundingBox sepperationBox;
+        Vector3 awaydirection = {0,0,0};
+        float damagePerSecond = 5.0f;
+        bool activated = true;
+        float HP = 20;
+        enemyTypes species;
+    Enemy();
+    Enemy(Vector3 Nposition, enemyTypes type);
+
+    
+    void MoveTowardsPlayer(Player& player); 
+    void Damage(float amt);
+};
+
 
 class HealthBox : public Body{
     public:

@@ -3,13 +3,16 @@
 #include "Bodies.h"
 #include "constants.h"
 #include <cmath>
+#include <iostream>
 
+//body functions
 Body::Body(){};
 void Body::draw(void){
     DrawCubeV(position,size,colour);
     DrawCubeWiresV(position,size,BLACK);
 }
 
+//building functions
 Building::Building(){
     colour = (Color){ 12, 14, 19, 255 };
 }
@@ -83,20 +86,25 @@ void Bullet::Update() {
     position = newposition;
 }
 
-
-
-
-
+//ENEMY FUNCTIONS
 Enemy::Enemy() {
     position = {0, 0, 0};
     size = {2.0f,2.0f,2.0f};
     colour = RED;
+    alive = false;
 }
-Enemy::Enemy(Vector3 Nposition){
+Enemy::Enemy(Vector3 Nposition, enemyTypes type){
     position = Nposition;
     size = {2.0f,2.0f,2.0f};
-    position.y = 0.0f + (size.y/2);
-    colour = RED;
+    if(type == enemyTypes::CRAWLER){
+        position.y = -1.0f;
+        activated = false;
+        colour = (Color){0,0,0,0};
+    }
+    else{
+        position.y = 0.0f + (size.y/2);
+        colour = RED;
+        }
     box = (BoundingBox){
         {
         position.x - size.x / 2,
@@ -123,119 +131,144 @@ Enemy::Enemy(Vector3 Nposition){
                         };
 }
 
-void Enemy::MoveTowardsPlayer(Vector3 playerPosition)
-{
-    float dt = GetFrameTime();
 
-    Vector3 toPlayer = Vector3Subtract(playerPosition, position);
-    toPlayer.y = 0.0f;
+void Enemy::MoveTowardsPlayer(Player& player)
+{   
+    if(alive){
+        float dt = GetFrameTime();
 
-    float distanceToPlayer = Vector3Length(toPlayer);
+        Vector3 toPlayer = Vector3Subtract(player.position, position);
+        toPlayer.y = 0.0f;
 
-    if (distanceToPlayer < 0.5f){
-        direction = {0.0f, 0.0f, 0.0f};
-        return;
-    }
-
-    Vector3 directDirection = Vector3Normalize(toPlayer);
-
-    Ray rayToPlayer = {position,directDirection};
-
-    bool blocked = false;
-
-    for (int i = 0; i < MAXIMUM_BUILDINGS + BORDERS; i++){
-        RayCollision collision = GetRayCollisionBox(rayToPlayer, buildings[i].box);
-
-        if (collision.hit && collision.distance < distanceToPlayer){
-            blocked = true;
-            break;
+        float distanceToPlayer = Vector3Length(toPlayer);
+        if(!activated){
+            if(position.y >= 1.0f){
+                position.y = 1.0f;
+                activated = true;
+                return;
+            }
+            else{
+                if(distanceToPlayer < 25.0){
+                    position.y += (speed/12.0f) * dt;
+                    colour = GREEN;
+                    return;
+                }
+                else if(position.y > -1.0f){
+                    position.y += 0.5 * dt;
+                    return;
+                }
+                return;
+            }
         }
-    }
 
-    if (!blocked)
-    {
-        direction = directDirection;
-    }
-    else
-    {
-        int relativeX = (int)roundf((position.x + 125.0f) / 5.0f);
+        if (distanceToPlayer < 0.5f){
+            direction = {0.0f, 0.0f, 0.0f};
+            return;
+        }
 
-        int relativeZ = (int)roundf((position.z + 125.0f) / 5.0f);
+        Vector3 directDirection = Vector3Normalize(toPlayer);
 
-        int around[4][2] = {
-            {0, -1},
-            {0,  1},
-            {1,  0},
-            {-1, 0}
+        Ray rayToPlayer = {position,directDirection};
+
+        bool blocked = false;
+
+        for (int i = 0; i < MAXIMUM_BUILDINGS + BORDERS; i++){
+            RayCollision collision = GetRayCollisionBox(rayToPlayer, buildings[i].box);
+
+            if (collision.hit && collision.distance < distanceToPlayer){
+                blocked = true;
+                break;
+            }
+        }
+
+        if (!blocked)
+        {
+            direction = directDirection;
+        }
+        else
+        {
+            if(distanceToPlayer > 75.0f)return;
+            if(player.crouching && distanceToPlayer > 25.0f)return;
+            int relativeX = (int)roundf((position.x + 125.0f) / 5.0f);
+
+            int relativeZ = (int)roundf((position.z + 125.0f) / 5.0f);
+
+            int around[4][2] = {
+                {0, -1},
+                {0,  1},
+                {1,  0},
+                {-1, 0}
+            };
+
+            float lowestH = INFINITY;
+            Vector3 targetTile = position;
+            bool foundTile = false;
+
+            for (int i = 0; i < 4; i++){
+                int targetX = relativeX + around[i][0];
+                int targetZ = relativeZ + around[i][1];
+
+                if (targetX < 0 || targetX > 50 ||targetZ < 0 || targetZ > 50){
+                    continue;
+                }
+
+                if (WorldMap[targetX][targetZ] != 0){
+                    continue;
+                }
+
+                float worldX = targetX * 5.0f - 125.0f;
+                float worldZ = targetZ * 5.0f - 125.0f;
+
+                Vector3 tile = {worldX, position.y, worldZ};
+
+                float h = Vector3Distance(player.position,(Vector3){worldX, player.position.y, worldZ});
+
+                if (h < lowestH)
+                {
+                    lowestH = h;
+                    targetTile = tile;
+                    foundTile = true;
+                }
+            }
+
+            Vector3 toTile = Vector3Subtract(targetTile, position);
+            toTile.y = 0.0f;
+
+            direction = Vector3Normalize(toTile);
+            
+        }
+
+        position.x += direction.x * speed * dt;
+        position.z += direction.z * speed * dt;
+
+        box = {
+            {
+                position.x - size.x / 2,
+                position.y - size.y / 2,
+                position.z - size.z / 2
+            },
+            {
+                position.x + size.x / 2,
+                position.y + size.y / 2,
+                position.z + size.z / 2
+            }
         };
 
-        float lowestH = INFINITY;
-        Vector3 targetTile = position;
-        bool foundTile = false;
-
-        for (int i = 0; i < 4; i++){
-            int targetX = relativeX + around[i][0];
-            int targetZ = relativeZ + around[i][1];
-
-            if (targetX < 0 || targetX > 50 ||targetZ < 0 || targetZ > 50){
-                continue;
-            }
-
-            if (WorldMap[targetX][targetZ] != 0){
-                continue;
-            }
-
-            float worldX = targetX * 5.0f - 125.0f;
-            float worldZ = targetZ * 5.0f - 125.0f;
-
-            Vector3 tile = {worldX, position.y, worldZ};
-
-            float h = Vector3Distance(playerPosition,(Vector3){worldX, playerPosition.y, worldZ});
-
-            if (h < lowestH)
+        sepperationBox = {
             {
-                lowestH = h;
-                targetTile = tile;
-                foundTile = true;
+                position.x - (size.x + ENEMY_SEPPERATION) / 2,
+                position.y - (size.y + ENEMY_SEPPERATION) / 2,
+                position.z - (size.z + ENEMY_SEPPERATION) / 2
+            },
+            {
+                position.x + (size.x + ENEMY_SEPPERATION) / 2,
+                position.y + (size.y + ENEMY_SEPPERATION) / 2,
+                position.z + (size.z + ENEMY_SEPPERATION) / 2
             }
-        }
-
-        Vector3 toTile = Vector3Subtract(targetTile, position);
-        toTile.y = 0.0f;
-
-        direction = Vector3Normalize(toTile);
-        
+        };
     }
-
-    position.x += direction.x * speed * dt;
-    position.z += direction.z * speed * dt;
-
-    box = {
-        {
-            position.x - size.x / 2,
-            position.y - size.y / 2,
-            position.z - size.z / 2
-        },
-        {
-            position.x + size.x / 2,
-            position.y + size.y / 2,
-            position.z + size.z / 2
-        }
-    };
-
-    sepperationBox = {
-        {
-            position.x - (size.x + ENEMY_SEPPERATION) / 2,
-            position.y - (size.y + ENEMY_SEPPERATION) / 2,
-            position.z - (size.z + ENEMY_SEPPERATION) / 2
-        },
-        {
-            position.x + (size.x + ENEMY_SEPPERATION) / 2,
-            position.y + (size.y + ENEMY_SEPPERATION) / 2,
-            position.z + (size.z + ENEMY_SEPPERATION) / 2
-        }
-    };
 }
+
 
 void Enemy::Damage(float amt){
     HP -= amt;
@@ -245,7 +278,8 @@ void Enemy::Damage(float amt){
     }
 }
 
-    
+
+//player functions   
 Player::Player(){
     size = (Vector3){2.0f,2.0f,2.0f};
 };
@@ -264,6 +298,8 @@ void Player::UpdatePlayerBox(){
     };
 }
 
+
+//healthbox functions
 HealthBox::HealthBox(){
     position = (Vector3){0.0f,1.0f,0.0f};
     size = (Vector3){2.0f,2.0f,2.0f};

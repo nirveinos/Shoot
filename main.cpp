@@ -15,6 +15,7 @@ bool wasLevelUp = false;
 bool levelUp = false;
 bool damageFlashing = false;
 float damageFlash = 0.0f;
+int enemyChance = 100;
 
 Enemy enemies[MAXIMUM_ENEMIES];
 Bullet bullets[MAXIMUM_BULLETS];
@@ -89,8 +90,9 @@ int main(void)
         if (player.isAlive && !levelUp){
             if (enemyCount == 0) {
                 levelEnemyCount = 5 + (2 * level);
+                enemyTypes thisEnemy;
                 float levelSpeed = 10.0f + (2.0f * level);
-
+                enemyChance = 100.0 - (5 * (level-1));
                 if (levelEnemyCount > MAXIMUM_ENEMIES)
                     levelEnemyCount = MAXIMUM_ENEMIES;
 
@@ -103,10 +105,16 @@ int main(void)
                         fabsf(player.position.x - x) <= 20 ||
                         fabsf(player.position.z - z) <= 20
                     );
+                    int DiceRoll = GetRandomValue(1,100);
+                    if(DiceRoll <= enemyChance){
+                        thisEnemy = enemyTypes::REGULAR;
+                    }
+                    else{
+                        thisEnemy = enemyTypes::CRAWLER;
+                    }
 
-                    Enemy newEnemy((Vector3){x, 0, z});
+                    Enemy newEnemy((Vector3){x, 0, z},thisEnemy);
                     newEnemy.speed = levelSpeed;
-                    newEnemy.alive = true;
                     enemies[i] = newEnemy;
                     
                 }
@@ -136,7 +144,7 @@ int main(void)
             }
             char sideway = (IsKeyDown(KEY_D) - IsKeyDown(KEY_A));
             char forward = (IsKeyDown(KEY_W) - IsKeyDown(KEY_S));
-            bool crouching = IsKeyDown(KEY_LEFT_CONTROL);
+            player.crouching = IsKeyDown(KEY_LEFT_CONTROL);
             float delta = GetFrameTime();
             if (damageFlashing) {
                 damageFlash -= delta;
@@ -178,7 +186,7 @@ int main(void)
             
 
             
-            player.headLerp = Lerp(player.headLerp, (crouching ? CROUCH_HEIGHT : STAND_HEIGHT), 20.0f*delta);
+            player.headLerp = Lerp(player.headLerp, (player.crouching ? CROUCH_HEIGHT : STAND_HEIGHT), 20.0f*delta);
             camera.position = (Vector3){
                 player.position.x,
                 player.position.y + (BOTTOM_HEIGHT + player.headLerp),
@@ -199,20 +207,18 @@ int main(void)
 
             lean.x = Lerp(lean.x, sideway*0.02f, 10.0f*delta);
             lean.y = Lerp(lean.y, forward*0.015f, 10.0f*delta);
-            UpdateBody(&player, lookRotation.x, sideway, forward, IsKeyPressed(KEY_SPACE), crouching);
+            UpdateBody(&player, lookRotation.x, sideway, forward, IsKeyPressed(KEY_SPACE), player.crouching);
             player.UpdatePlayerBox();
             for(int i = 0; i < player.magSize; i++){
                     if(bullets[i].active){
                         Bullet& current_bullet = bullets[i];
                         current_bullet.Update();
-                        
-                         
                     }
                 }
             for(int i = 0;i<MAXIMUM_ENEMIES;i++){
-                
+                enemies[i].MoveTowardsPlayer(player);
                 if(enemies[i].alive){
-                    enemies[i].MoveTowardsPlayer(player.position);
+                    
                     Enemy& enemy = enemies[i];
                     BoundingBox enemyBox = enemy.box;
                         for(int i = 0; i < player.magSize; i++){
