@@ -716,8 +716,12 @@ void loadLevel(void){
 
         if(!bool(buildingGrid[x][z])){
             buildingGrid[x][z] = 1;
-            WorldMap[x][z] = 1;
             buildingsSpawned++;
+        }
+    }
+    for (int row = 0; row < GRID_SIZE; row++) {
+        for (int col = 0; col < GRID_SIZE; col++) {
+            WorldMap[col][row] = buildingGrid[row][col];
         }
     }
     

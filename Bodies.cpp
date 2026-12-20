@@ -2,7 +2,7 @@
 #include "raymath.h"
 #include "Bodies.h"
 #include "constants.h"
-
+#include <cmath>
 
 Body::Body(){};
 Building::Building(){}
@@ -115,80 +115,121 @@ Enemy::Enemy(Vector3 Nposition){
         }
                         };
 }
+
 void Enemy::MoveTowardsPlayer(Vector3 playerPosition)
-    {
-        float dt = GetFrameTime();
+{
+    float dt = GetFrameTime();
 
-        Vector3 toPlayer = Vector3Subtract(playerPosition, position);
-        toPlayer.y = 0.0f;
-        float distanceToPlayer = Vector3Length(toPlayer);
-        RayCollision currentCollision = {};
-        if (Vector3Length(toPlayer) > 0.001f)
-            toPlayer = Vector3Normalize(toPlayer);
-        Ray toPlayerRayLeft = {box.min,toPlayer};
-        Ray toPlayerRayRight = {box.max,toPlayer};
+    Vector3 toPlayer = Vector3Subtract(playerPosition, position);
+    toPlayer.y = 0.0f;
 
-        Vector3 moveDirection = Vector3Add(toPlayer, awaydirection);
-        moveDirection.y = 0.0f;
+    float distanceToPlayer = Vector3Length(toPlayer);
 
-        if (Vector3Length(moveDirection) > 0.001f)
-            direction = Vector3Normalize(moveDirection);
-        for(int i = 0; i < MAXIMUM_BUILDINGS; i++){
-            Building& building = buildings[i];
-            RayCollision collisionL = GetRayCollisionBox(toPlayerRayLeft,building.box);
-            RayCollision collisionR = GetRayCollisionBox(toPlayerRayRight,building.box);
-            if(collisionL.hit){
-                currentCollision = collisionL;
-                break;
-                
-            }
-            else if(collisionR.hit){   
-                currentCollision = collisionR;
-                break;
-            }     
-            
-        }
-        if(currentCollision.distance < distanceToPlayer){
-            if(!tangentChecked){
-                Vector3 tangent = Vector3Normalize(Vector3CrossProduct((Vector3){0,1,0},currentCollision.normal));
-                direction = tangent;
-                tangentChecked = true;
-                Xflipped = false;
-            }
-            else if(!Xflipped){
-                direction.x *= -1.0f;
-                Xflipped = true;
-                tangentChecked = false;
-            }
-            }
-        position.x += direction.x * speed * dt;
-        position.z += direction.z * speed * dt;
-
-        box = (BoundingBox){
-            {
-                position.x - size.x / 2,
-                position.y - size.y / 2,
-                position.z - size.z / 2
-            },
-            {
-                position.x + size.x / 2,
-                position.y + size.y / 2,
-                position.z + size.z / 2
-            }
-        };
-        this ->sepperationBox = (BoundingBox){
-                    {
-                    position.x - (size.x + ENEMY_SEPPERATION )/ 2,
-                    position.y - (size.y + ENEMY_SEPPERATION)/ 2,
-                    position.z - (size.z + ENEMY_SEPPERATION)/ 2
-                    },
-                    {
-                    position.x + (size.x + ENEMY_SEPPERATION)/ 2,
-                    position.y + (size.y + ENEMY_SEPPERATION)/ 2,
-                    position.z + (size.z + ENEMY_SEPPERATION)/ 2
-                    }
-                    };
+    if (distanceToPlayer < 0.5f){
+        direction = {0.0f, 0.0f, 0.0f};
+        return;
     }
+
+    Vector3 directDirection = Vector3Normalize(toPlayer);
+
+    Ray rayToPlayer = {position,directDirection};
+
+    bool blocked = false;
+
+    for (int i = 0; i < MAXIMUM_BUILDINGS + BORDERS; i++){
+        RayCollision collision = GetRayCollisionBox(rayToPlayer, buildings[i].box);
+
+        if (collision.hit && collision.distance < distanceToPlayer){
+            blocked = true;
+            break;
+        }
+    }
+
+    if (!blocked)
+    {
+        direction = directDirection;
+    }
+    else
+    {
+        int relativeX = (int)roundf((position.x + 125.0f) / 5.0f);
+
+        int relativeZ = (int)roundf((position.z + 125.0f) / 5.0f);
+
+        int around[4][2] = {
+            {0, -1},
+            {0,  1},
+            {1,  0},
+            {-1, 0}
+        };
+
+        float lowestH = INFINITY;
+        Vector3 targetTile = position;
+        bool foundTile = false;
+
+        for (int i = 0; i < 4; i++){
+            int targetX = relativeX + around[i][0];
+            int targetZ = relativeZ + around[i][1];
+
+            if (targetX < 0 || targetX > 50 ||targetZ < 0 || targetZ > 50){
+                continue;
+            }
+
+            if (WorldMap[targetX][targetZ] != 0){
+                continue;
+            }
+
+            float worldX = targetX * 5.0f - 125.0f;
+            float worldZ = targetZ * 5.0f - 125.0f;
+
+            Vector3 tile = {worldX, position.y, worldZ};
+
+            float h = Vector3Distance(playerPosition,(Vector3){worldX, playerPosition.y, worldZ});
+
+            if (h < lowestH)
+            {
+                lowestH = h;
+                targetTile = tile;
+                foundTile = true;
+            }
+        }
+
+        Vector3 toTile = Vector3Subtract(targetTile, position);
+        toTile.y = 0.0f;
+
+        direction = Vector3Normalize(toTile);
+        
+    }
+
+    position.x += direction.x * speed * dt;
+    position.z += direction.z * speed * dt;
+
+    box = {
+        {
+            position.x - size.x / 2,
+            position.y - size.y / 2,
+            position.z - size.z / 2
+        },
+        {
+            position.x + size.x / 2,
+            position.y + size.y / 2,
+            position.z + size.z / 2
+        }
+    };
+
+    sepperationBox = {
+        {
+            position.x - (size.x + ENEMY_SEPPERATION) / 2,
+            position.y - (size.y + ENEMY_SEPPERATION) / 2,
+            position.z - (size.z + ENEMY_SEPPERATION) / 2
+        },
+        {
+            position.x + (size.x + ENEMY_SEPPERATION) / 2,
+            position.y + (size.y + ENEMY_SEPPERATION) / 2,
+            position.z + (size.z + ENEMY_SEPPERATION) / 2
+        }
+    };
+}
+
     
 Player::Player(){
     size = (Vector3){2.0f,2.0f,2.0f};
