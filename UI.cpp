@@ -44,6 +44,7 @@ void ShowLevelUpgrades(Player *player){
     }
     else if(incMag.checkPressed(mousePos) && (player->magSize < MAXIMUM_BULLETS)){
         player->magSize += 2;
+        player->bulletsShot += 2;
         levelUp = false;
     }
     else if(decRel.checkPressed(mousePos)){
@@ -56,4 +57,36 @@ void ShowLevelUpgrades(Player *player){
         levelUp = false;
     }
     
+}
+
+void drawUIelements(Player& player, int levelEnemyCount, int level){
+    DrawCircle(GetScreenWidth()/2, GetScreenHeight()/2, 4, WHITE); // Crosshair
+        Rectangle healthEmp = {20,20,150,20};
+        float healthlevel = (player.HP/player.maxHP) * 150.0f;
+        Rectangle healthfull = {20,20,healthlevel,20};
+        DrawRectangleRec(healthEmp,DARKGRAY);
+        DrawRectangleRec(healthfull,GREEN);
+        for(int i = 0;i < levelEnemyCount;i++){
+                Color colour = GRAY;
+                int x = 20 + (i % 10) * 15;
+                int y = 80 + (i / 10) * 15;
+                if(enemies[i].alive)colour=RED;
+                DrawRectangle(x,y,10,10,colour);
+            }
+        DrawText(TextFormat("LEVEL:%d",level), 20, 120, 24, WHITE);
+        if (player.reloadTime != player.maxReloadTime){
+            //DrawText(TextFormat("RELOADING:%.0f",(player.reloadTime)), 20, 80, 24, BLACK);
+            DrawRectangle(20,50,150,20,GRAY);
+            DrawRectangle(20,50,(player.reloadTime/player.maxReloadTime) * 150,20,WHITE);
+        }
+        else{
+            //DrawText(TextFormat("AMMO LEFT:%d",(player.magSize - bulletsShot)), 20, 80, 24, BLACK);
+            for(int i = 0;i < player.magSize;i++){
+                Color colour = GRAY;
+                int x = 20 + (i % 10) * 15;
+                int y = 48 + (i / 10) * 15;
+                if(i >= player.bulletsShot)colour=GOLD;
+                DrawRectangle(x,y,10,10,colour);
+            }
+        }
 }

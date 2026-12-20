@@ -23,3 +23,5 @@ class Button{
 };
 
 void ShowLevelUpgrades(Player *player);
+
+void drawUIelements(Player& player, int levelEnemyCount, int level);

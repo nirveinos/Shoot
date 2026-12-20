@@ -10,11 +10,11 @@
 Vector2 sensitivity = { 0.001f, 0.001f };
 int enemyCount = 0;
 int level = 1;
-int bulletsShot = 0;
 bool gunDown = false;
 bool wasLevelUp = false;
 bool levelUp = false;
-
+bool damageFlashing = false;
+float damageFlash = 0.0f;
 
 Enemy enemies[MAXIMUM_ENEMIES];
 Bullet bullets[MAXIMUM_BULLETS];
@@ -45,7 +45,7 @@ int main(void)
     InitWindow(screenWidth, screenHeight, "Shoot");
     RenderTexture2D screenPlayer = LoadRenderTexture(800, 450);
     RenderTexture2D topView = LoadRenderTexture(160,160);
-
+    Shader flashlightShader = LoadShader(0, "flashlight.fs");
     Rectangle screenRect = {0, 0,800,-450};
     Rectangle miniMapRect = {0,0,160,-160};
 
@@ -85,7 +85,7 @@ int main(void)
             wasLevelUp = false;
         }
         BeginDrawing();
-        ClearBackground(RAYWHITE);
+        ClearBackground(BLACK);
         if (player.isAlive && !levelUp){
             if (enemyCount == 0) {
                 levelEnemyCount = 5 + (2 * level);
@@ -138,16 +138,24 @@ int main(void)
             char forward = (IsKeyDown(KEY_W) - IsKeyDown(KEY_S));
             bool crouching = IsKeyDown(KEY_LEFT_CONTROL);
             float delta = GetFrameTime();
-            if(IsKeyPressed(KEY_R))bulletsShot = player.magSize;
+            if (damageFlashing) {
+                damageFlash -= delta;
+
+                if (damageFlash <= 0.0f) {
+                    damageFlash = 0.0f;
+                    damageFlashing = false;
+                }
+            }
+            if(IsKeyPressed(KEY_R))player.bulletsShot = player.magSize;
             if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
                 
                 for (int i = 0; i < player.magSize; i++) {
-                    if (bulletsShot != player.magSize){
+                    if (player.bulletsShot != player.magSize){
                         if (!bullets[i].active) {
                             bullets[i].direction = Vector3Normalize(Vector3Subtract(camera.target, camera.position));
                             bullets[i].position = Vector3Add(gunPosition,Vector3Scale(bullets[i].direction, 1.0f));
                             bullets[i].active = true;
-                            bulletsShot++;
+                            player.bulletsShot++;
                             break;
                         }
                     }
@@ -156,14 +164,14 @@ int main(void)
                 }
                 
             }
-            if (bulletsShot == player.magSize){
+            if (player.bulletsShot == player.magSize){
                 if (player.reloadTime > 0){
                     player.reloadTime -= delta;
                     gunDown = true;
                 }
                 else{
                     player.reloadTime = player.maxReloadTime;
-                    bulletsShot = 0;
+                    player.bulletsShot = 0;
                     gunDown = false;
                 }
             }
@@ -226,6 +234,10 @@ int main(void)
                             player.HP -= enemy.damagePerSecond*delta;
                             if (player.HP <= 0){
                                 player.isAlive = false;
+                            }
+                            if(!damageFlashing){
+                                damageFlash=0.5f;
+                                damageFlashing=true;
                             }
                         }
                         enemy.awaydirection = (Vector3){0, 0, 0};
@@ -296,7 +308,7 @@ int main(void)
             miniMap.target = (Vector3){player.position.x,0.0f,player.position.z};
             if(!IsKeyDown(KEY_Z)){
                 UpdateCameraFPS(&camera);
-                if(!bulletsShot == player.magSize) gunDown=false;}
+                if(!player.bulletsShot == player.magSize) gunDown=false;}
             else{
                 camera.up = (Vector3){1.0f,0.0f,0.0f};
                 camera.target = player.position;
@@ -307,7 +319,7 @@ int main(void)
             }
 
             BeginTextureMode(screenPlayer);
-                ClearBackground(RAYWHITE);
+                ClearBackground(BLACK);
                 BeginMode3D(camera);
                     DrawLevel();
                     if(!gunDown){
@@ -321,35 +333,6 @@ int main(void)
                     );
                     }
                 EndMode3D();
-                DrawCircle(GetScreenWidth()/2, GetScreenHeight()/2, 4, BLACK); // Crosshair
-                Rectangle healthEmp = {20,20,150,20};
-                float healthlevel = (player.HP/player.maxHP) * 150.0f;
-                Rectangle healthfull = {20,20,healthlevel,20};
-                DrawRectangleRec(healthEmp,DARKGRAY);
-                DrawRectangleRec(healthfull,GREEN);
-                for(int i = 0;i < levelEnemyCount;i++){
-                        Color colour = GRAY;
-                        int x = 20 + (i % 10) * 15;
-                        int y = 80 + (i / 10) * 15;
-                        if(enemies[i].alive)colour=RED;
-                        DrawRectangle(x,y,10,10,colour);
-                    }
-                DrawText(TextFormat("LEVEL:%d",level), 20, 120, 24, BLACK);
-                if (player.reloadTime != player.maxReloadTime){
-                    //DrawText(TextFormat("RELOADING:%.0f",(player.reloadTime)), 20, 80, 24, BLACK);
-                    DrawRectangle(20,50,150,20,GRAY);
-                    DrawRectangle(20,50,(player.reloadTime/player.maxReloadTime) * 150,20,WHITE);
-                }
-                else{
-                    //DrawText(TextFormat("AMMO LEFT:%d",(player.magSize - bulletsShot)), 20, 80, 24, BLACK);
-                    for(int i = 0;i < player.magSize;i++){
-                        Color colour = GRAY;
-                        int x = 20 + (i % 10) * 15;
-                        int y = 48 + (i / 10) * 15;
-                        if(i >= bulletsShot)colour=GOLD;
-                        DrawRectangle(x,y,10,10,colour);
-                    }
-                }
             EndTextureMode();
             
             BeginTextureMode(topView);
@@ -381,10 +364,17 @@ int main(void)
             EndTextureMode();
         
         ClearBackground(WHITE);
-
+        
+        BeginShaderMode(flashlightShader);
         DrawTextureRec(screenPlayer.texture,
                     screenRect, (Vector2){0, 0}, WHITE);
+        EndShaderMode();
+        if (damageFlashing) {
+            unsigned char alpha = (unsigned char)(damageFlash * 200.0f);
 
+            DrawRectangle(0, 0,screenWidth, screenHeight,(Color){255, 0, 0, alpha});
+        }
+        drawUIelements(player,levelEnemyCount,level);
         DrawTextureRec(
             topView.texture,
             miniMapRect,
@@ -401,6 +391,7 @@ int main(void)
         EndDrawing();
     
     }
+    UnloadShader(flashlightShader);
     UnloadModel(gunModel);
     CloseWindow();
     return 0;
@@ -748,4 +739,5 @@ void loadLevel(void){
     Building wall4 = Building((Vector3){-2.5f,10.0f,127.5f},{250.0f,20.0f,10.0f});
     buildings[currentIndex] = wall4;
 
-}   
+}
+

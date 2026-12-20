@@ -67,10 +67,11 @@ class Player : public Body{
         bool isAlive = true;
         float HP = 100.0f;
         float maxHP = 100.0f;
-        int magSize = 20;
+        int magSize = 10;
         float reloadTime = 5.0f;
         float maxReloadTime = 5.0f;
         float headLerp = STAND_HEIGHT;
+        int bulletsShot = 0;
 
         Player();
         
