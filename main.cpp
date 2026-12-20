@@ -255,9 +255,16 @@ int main(void)
             
             if(!healthbox.isSpawned){
                 if(healthbox.SpawnCounter >= healthbox.SpawnInterval){
-                    healthbox.position.x = GetRandomValue(-125,125);
-                    healthbox.position.z = GetRandomValue(-125,125);
+                    int z;
+                    int x;
+                    do
+                    {
+                    x = GetRandomValue(0,49);
+                    z = GetRandomValue(0,49);
+                    } while (!WorldMap[z][x]);
                     healthbox.isSpawned = true;
+                    healthbox.position.x = x * 5.0f - 125.0f;
+                    healthbox.position.z = z * 5.0f - 125.0f;
                 }
                 else{
                     healthbox.SpawnCounter += delta;
@@ -402,7 +409,6 @@ int main(void)
     CloseWindow();
     return 0;
 }
-//Update the player body
 
 void UpdateBody(Player *body, float rot, char side, char forward, bool jumpPressed, bool crouchHold)
 {
@@ -459,7 +465,6 @@ void UpdateBody(Player *body, float rot, char side, char forward, bool jumpPress
     }
 }
 
-// Update camera for FPS behaviour
 static void UpdateCameraFPS(Camera *camera)
 {
     const Vector3 up = (Vector3){ 0.0f, 1.0f, 0.0f };
@@ -504,7 +509,6 @@ static void UpdateCameraFPS(Camera *camera)
     camera->target = Vector3Add(camera->position, pitch);
 }
 
-// Draw game level
 static void DrawLevel(void)
 {
     const int floorExtent = 25;
