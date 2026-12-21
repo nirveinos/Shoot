@@ -96,15 +96,29 @@ Enemy::Enemy() {
 Enemy::Enemy(Vector3 Nposition, enemyTypes type){
     position = Nposition;
     size = {2.0f,2.0f,2.0f};
-    if(type == enemyTypes::CRAWLER){
-        position.y = -1.0f;
-        activated = false;
-        colour = (Color){0,0,0,0};
+    switch(type){
+        case enemyTypes::CRAWLER:
+            position.y = -1.0f;
+            activated = false;
+            colour = (Color){0,0,0,0};
+            break;
+        case enemyTypes::BRUTE:
+            size.y = 4;
+            position.y = 0.0f + (size.y/2);
+            HP = 40;
+            damagePerSecond = 5.0f;
+            colour = (Color)DARKGREEN;
+            break;
+        case enemyTypes::REGULAR:
+            position.y = 0.0f + (size.y/2);
+            colour = (Color)RED;
+            break;
+        case enemyTypes::SHOOTER:
+            position.y = 0.0f + (size.y/2);
+            damagePerSecond = 0.0f;
+            colour = (Color)BLUE;
     }
-    else{
-        position.y = 0.0f + (size.y/2);
-        colour = RED;
-        }
+    species = type;
     box = (BoundingBox){
         {
         position.x - size.x / 2,
@@ -141,6 +155,7 @@ void Enemy::MoveTowardsPlayer(Player& player)
         toPlayer.y = 0.0f;
 
         float distanceToPlayer = Vector3Length(toPlayer);
+        //for crawlers
         if(!activated){
             if(position.y >= 1.0f){
                 position.y = 1.0f;
@@ -181,11 +196,8 @@ void Enemy::MoveTowardsPlayer(Player& player)
             }
         }
 
-        if (!blocked)
-        {
-            direction = directDirection;
-        }
-        else
+        
+        if(blocked)
         {
             if(distanceToPlayer > 75.0f)return;
             if(player.crouching && distanceToPlayer > 25.0f)return;
@@ -235,9 +247,61 @@ void Enemy::MoveTowardsPlayer(Player& player)
             toTile.y = 0.0f;
 
             direction = Vector3Normalize(toTile);
-            
+            if(species == enemyTypes::SHOOTER){
+                if (distanceToPlayer < 21.0f){
+                    direction = Vector3Normalize(Vector3CrossProduct(direction,(Vector3){0.0f,1.0f,0.0f}));
+                }
+            }
         }
+        else{
+            if (species == enemyTypes::SHOOTER)
+            {
+                for (int i = 0; i < 10; i++)
+                {
+                    if (enemyMag[i].active)
+                    {
+                        enemyMag[i].Update();
+                    }
+                }
+                if (distanceToPlayer > 20.0f)
+                {
+                    // Approach the player until within shooting range
+                    direction = directDirection;
+                }
+                else if(distanceToPlayer < 12.0f){
+                    direction = Vector3Negate(directDirection);
+                }
+                else
+                {
+                    direction = {0.0f, 0.0f, 0.0f};
+                    bulletTimer += dt;
 
+                    if (bulletTimer >= shootInterval)
+                    {
+                        for (int i = 0; i < 10; i++)
+                        {
+                            if (!enemyMag[i].active)
+                            {
+                                enemyMag[i].active = true;
+                                enemyMag[i].position = position;
+                                enemyMag[i].direction = Vector3Normalize(directDirection);
+                                enemyMag[i].speed = 60.0f;
+
+                                bulletTimer = 0.0f;
+                                break;
+                            }
+                        }
+                    }
+                }
+
+                
+            }
+            else
+            {
+                direction = directDirection;
+            }
+        }
+        
         position.x += direction.x * speed * dt;
         position.z += direction.z * speed * dt;
 
@@ -297,7 +361,12 @@ void Player::UpdatePlayerBox(){
         }
     };
 }
-
+void Player::takeDamage(float amount){
+    HP -= amount;
+    if(HP <= 0){
+        isAlive = false;
+    }
+}
 
 //healthbox functions
 HealthBox::HealthBox(){

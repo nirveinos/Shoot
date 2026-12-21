@@ -107,7 +107,7 @@ int main(void)
                     );
                     int DiceRoll = GetRandomValue(1,100);
                     if(DiceRoll <= enemyChance){
-                        thisEnemy = enemyTypes::REGULAR;
+                        thisEnemy = enemyTypes::SHOOTER;
                     }
                     else{
                         thisEnemy = enemyTypes::CRAWLER;
@@ -115,6 +115,9 @@ int main(void)
 
                     Enemy newEnemy((Vector3){x, 0, z},thisEnemy);
                     newEnemy.speed = levelSpeed;
+                    if(newEnemy.species == enemyTypes::BRUTE || newEnemy.species == enemyTypes::SHOOTER){
+                        newEnemy.speed /= 2;
+                    }
                     enemies[i] = newEnemy;
                     
                 }
@@ -221,6 +224,21 @@ int main(void)
                     
                     Enemy& enemy = enemies[i];
                     BoundingBox enemyBox = enemy.box;
+                    if (enemy.species == enemyTypes::SHOOTER){
+                        for(int i = 0; i < 10; i++){
+                            if(enemy.enemyMag[i].active){
+                                if(CheckCollisionBoxSphere(player.box,enemy.enemyMag[i].position,enemy.enemyMag[i].radius)){
+                                    player.takeDamage(enemy.enemyMag[i].damage);
+                                    if(!damageFlashing){
+                                        damageFlash=0.5f;
+                                        damageFlashing=true;
+                                    }
+                                    enemy.enemyMag[i].active = false;
+                                }
+                            }
+                        }
+                    }
+                    
                         for(int i = 0; i < player.magSize; i++){
                             if (bullets[i].active){
                                 if(CheckCollisionBoxSphere(enemyBox,bullets[i].position,bullets[i].radius)){
@@ -237,10 +255,7 @@ int main(void)
                             
                         }
                         if(CheckCollisionBoxes(player.box,enemyBox)){
-                            player.HP -= enemy.damagePerSecond*delta;
-                            if (player.HP <= 0){
-                                player.isAlive = false;
-                            }
+                            player.takeDamage(enemy.damagePerSecond*delta);
                             if(!damageFlashing){
                                 damageFlash=0.5f;
                                 damageFlashing=true;
@@ -529,6 +544,17 @@ static void DrawLevel(void)
     //draw enemies
     for(int i = 0; i < MAXIMUM_ENEMIES;i++){
         if((enemies[i].alive))enemies[i].draw();
+        Enemy& enemy = enemies[i];
+        if (enemy.species == enemyTypes::SHOOTER){
+            for(int i = 0; i < 10; i++){
+                if(enemy.enemyMag[i].active){
+                    DrawSphere(enemy.enemyMag[i].position,enemy.enemyMag[i].radius,ORANGE);
+                    if(CheckCollisionBoxSphere(player.box,enemy.enemyMag[i].position,enemy.enemyMag[i].radius)){
+                        player.HP -= enemy.enemyMag[i].damage;
+                    }
+                }
+            }
+        }
     }
     //draw bullets
     for(int i = 0; i < player.magSize;i++){

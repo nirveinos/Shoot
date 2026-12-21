@@ -6,7 +6,9 @@
 
 enum enemyTypes{
     REGULAR,
-    CRAWLER
+    CRAWLER,
+    BRUTE,
+    SHOOTER
 };
 
 class Body{
@@ -65,6 +67,7 @@ class Player : public Body{
         Player();
         
         void UpdatePlayerBox();
+        void takeDamage(float amount);
 };
 
 
@@ -79,6 +82,12 @@ class Enemy : public Body{
         bool activated = true;
         float HP = 20;
         enemyTypes species;
+
+        //for shooter
+        float bulletTimer = 0.0f;
+        float shootInterval = 2.0f;
+        Bullet enemyMag[10];
+        int currentShot = 0;
     Enemy();
     Enemy(Vector3 Nposition, enemyTypes type);
 
