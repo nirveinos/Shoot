@@ -263,7 +263,7 @@ void Enemy::MoveTowardsPlayer(Player& player)
                         enemyMag[i].Update();
                     }
                 }
-                if (distanceToPlayer > 20.0f)
+                if (distanceToPlayer > 50.0f)
                 {
                     // Approach the player until within shooting range
                     direction = directDirection;

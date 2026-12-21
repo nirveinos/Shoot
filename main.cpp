@@ -35,7 +35,7 @@ void loadLevel(void);
 void checkPlayerCollisions(Building& building);
 void checkCollisionEnemyWall(Building& building , Enemy& enemy);
 void CheckCollisionEnemyEnemy(Enemy& enemy1,Enemy&enemy2);
-
+void SpawnEnemies(void);
 
 int main(void)
 {
@@ -89,40 +89,7 @@ int main(void)
         ClearBackground(BLACK);
         if (player.isAlive && !levelUp){
             if (enemyCount == 0) {
-                levelEnemyCount = 5 + (2 * level);
-                enemyTypes thisEnemy;
-                float levelSpeed = 10.0f + (2.0f * level);
-                enemyChance = 100.0 - (5 * (level-1));
-                if (levelEnemyCount > MAXIMUM_ENEMIES)
-                    levelEnemyCount = MAXIMUM_ENEMIES;
-
-                for (int i = 0; i < levelEnemyCount; i++) {
-                    float x,z;
-                    do {
-                        x = (float)GetRandomValue(-125, 125);
-                        z = (float)GetRandomValue(-125, 125);
-                    } while (
-                        fabsf(player.position.x - x) <= 20 ||
-                        fabsf(player.position.z - z) <= 20
-                    );
-                    int DiceRoll = GetRandomValue(1,100);
-                    if(DiceRoll <= enemyChance){
-                        thisEnemy = enemyTypes::SHOOTER;
-                    }
-                    else{
-                        thisEnemy = enemyTypes::CRAWLER;
-                    }
-
-                    Enemy newEnemy((Vector3){x, 0, z},thisEnemy);
-                    newEnemy.speed = levelSpeed;
-                    if(newEnemy.species == enemyTypes::BRUTE || newEnemy.species == enemyTypes::SHOOTER){
-                        newEnemy.speed /= 2;
-                    }
-                    enemies[i] = newEnemy;
-                    
-                }
-
-                enemyCount = levelEnemyCount;
+                SpawnEnemies();
             }
             Vector2 mouseDelta = GetMouseDelta();
             lookRotation.x -= mouseDelta.x*sensitivity.x;
@@ -148,6 +115,14 @@ int main(void)
             char sideway = (IsKeyDown(KEY_D) - IsKeyDown(KEY_A));
             char forward = (IsKeyDown(KEY_W) - IsKeyDown(KEY_S));
             player.crouching = IsKeyDown(KEY_LEFT_CONTROL);
+            if(IsKeyPressed(KEY_T)){
+                for(int i = 0;i< MAXIMUM_ENEMIES;i++){
+                    enemies[i].alive = false;
+                }
+                enemyCount = 0;
+                level++;
+                levelUp = true;
+            }
             float delta = GetFrameTime();
             if (damageFlashing) {
                 damageFlash -= delta;
@@ -773,3 +748,46 @@ void loadLevel(void){
 
 }
 
+void SpawnEnemies(void){
+    levelEnemyCount = 5 + (2 * level);
+    enemyTypes thisEnemy;
+    float levelSpeed = 10.0f + (2.0f * level);
+    enemyChance = 100.0 - (5 * (level-1));
+    if (levelEnemyCount > MAXIMUM_ENEMIES)
+        levelEnemyCount = MAXIMUM_ENEMIES;
+
+    for (int i = 0; i < levelEnemyCount; i++) {
+        float x,z;
+        do {
+            x = (float)GetRandomValue(-125, 125);
+            z = (float)GetRandomValue(-125, 125);
+        } while (
+            fabsf(player.position.x - x) <= 20 ||
+            fabsf(player.position.z - z) <= 20
+        );
+        int DiceRoll = GetRandomValue(1,100);
+        if(DiceRoll <= enemyChance){
+            thisEnemy = enemyTypes::REGULAR;
+        }
+        else if(DiceRoll <= enemyChance + 10){
+            thisEnemy = enemyTypes::CRAWLER;
+        }
+        else if(DiceRoll <= enemyChance + 20){
+            thisEnemy= enemyTypes::BRUTE;
+        }
+        else{
+            thisEnemy=enemyTypes::SHOOTER;
+        }
+
+        Enemy newEnemy((Vector3){x, 0, z},thisEnemy);
+        newEnemy.speed = levelSpeed;
+        if(newEnemy.species == enemyTypes::BRUTE || newEnemy.species == enemyTypes::SHOOTER){
+            newEnemy.speed /= 2;
+        }
+        enemies[i] = newEnemy;
+        
+    }
+
+    enemyCount = levelEnemyCount;
+
+}

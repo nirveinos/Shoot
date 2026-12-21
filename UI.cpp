@@ -70,7 +70,12 @@ void drawUIelements(Player& player, int levelEnemyCount, int level){
                 Color colour = GRAY;
                 int x = 20 + (i % 10) * 15;
                 int y = 80 + (i / 10) * 15;
-                if(enemies[i].alive)colour=RED;
+                if(enemies[i].alive){
+                    colour=enemies[i].colour;
+                    if(enemies[i].species == enemyTypes::CRAWLER && !enemies[i].activated){
+                        colour = WHITE;
+                    }
+                }
                 DrawRectangle(x,y,10,10,colour);
             }
         DrawText(TextFormat("LEVEL:%d",level), 20, 120, 24, WHITE);
