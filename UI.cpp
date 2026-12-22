@@ -20,10 +20,11 @@ bool Button::checkPressed(Vector2 mousePosition){
 }
 
 void Button::Draw(void){
-    DrawRectangleRec(this->rect,this->color);
-    DrawText(this->string.c_str(),(int)textPos.x,(int)textPos.y,24,WHITE);
+    DrawRectangleRec(rect,color);
+    DrawText(string.c_str(),(int)textPos.x,(int)textPos.y,24,WHITE);
 
 }
+
 
 void ShowLevelUpgrades(Player *player){
     Button incSpeed(50, 50, 200, 100, "20\% speed \nincrease");

@@ -17,6 +17,8 @@ bool damageFlashing = false;
 float damageFlash = 0.0f;
 int enemyChance = 100;
 bool reloading = false;
+bool gameStarted = false;
+bool accountedForStart = false;
 
 Enemy enemies[MAXIMUM_ENEMIES];
 Bullet bullets[MAXIMUM_BULLETS];
@@ -69,6 +71,7 @@ void CheckCollisionEnemyEnemy(Enemy& enemy1,Enemy&enemy2);
 void SpawnEnemies(void);
 void loadingScreen(void);
 void updateZombieAnimations(Model &model, ModelAnimation* animations, int animationCount,float& frame, float delta);
+bool drawStartMenu(void);
 
 int main(void)
 {
@@ -127,13 +130,21 @@ int main(void)
     miniMap.up = (Vector3){0.0f,0.0f,-1.0f};
     loadLevel();
     UpdateCameraFPS(&camera);
-    DisableCursor();
+    //DisableCursor();
     SetTargetFPS(60);
     player.UpdatePlayerBox();
     // Main game loop
     while (!WindowShouldClose()) 
        
     {
+    
+    if(!gameStarted){
+        gameStarted = drawStartMenu();
+        if(gameStarted){
+            DisableCursor();
+        }
+        continue;
+    }
     if (levelUp && !wasLevelUp)
     {
         EnableCursor();
@@ -201,7 +212,7 @@ int main(void)
                 }
             }
             if(IsKeyPressed(KEY_R))player.bulletsShot = player.magSize;
-            if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+            if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && accountedForStart) {
                 if(player.reloadTime == player.maxReloadTime){
                 for (int i = 0; i < player.magSize; i++) {
                     if (player.bulletsShot < player.magSize){
@@ -218,6 +229,9 @@ int main(void)
                     }
                 
                 }
+            }
+            else{
+                accountedForStart = true;
             }
             if (player.bulletsShot == player.magSize){
                 if (player.reloadTime > 0){
@@ -586,9 +600,6 @@ static void DrawLevel(float delta,bool minimap)
                 for(int i = 0; i < 10; i++){
                     if(enemy.enemyMag[i].active){
                         DrawSphere(enemy.enemyMag[i].position,enemy.enemyMag[i].radius,RED);
-                        if(CheckCollisionBoxSphere(player.box,enemy.enemyMag[i].position,enemy.enemyMag[i].radius)){
-                            player.HP -= enemy.enemyMag[i].damage;
-                        }
                     }
                 }
             }
@@ -924,4 +935,19 @@ void updateZombieAnimations(Model &model, ModelAnimation* animations, int animat
      }
 
      UpdateModelAnimation(model,anim,(int)frame);
+}
+
+bool drawStartMenu(void){
+    BeginDrawing();
+    ClearBackground(BLACK);
+    DrawText("SHOOT",(GetScreenWidth() / 2) - 100,100,26,RED);
+    Button button = Button((GetScreenWidth() / 2) - 100,300,100,50,"Play");
+    button.color = RED;
+    button.Draw();
+    EndDrawing();
+    if(button.checkPressed(GetMousePosition())){
+        return true;
+    }
+    return false;
+
 }

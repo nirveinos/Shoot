@@ -118,6 +118,7 @@ Enemy::Enemy(Vector3 Nposition, enemyTypes type){
             colour = (Color)RED;
             break;
         case enemyTypes::SHOOTER:
+            size = Vector3Scale(size,2);
             position.y = 0.0f + (size.y/2);
             damagePerSecond = 0.0f;
             colour = (Color)BLUE;
