@@ -16,6 +16,7 @@ bool levelUp = false;
 bool damageFlashing = false;
 float damageFlash = 0.0f;
 int enemyChance = 100;
+bool reloading = false;
 
 Enemy enemies[MAXIMUM_ENEMIES];
 Bullet bullets[MAXIMUM_BULLETS];
@@ -28,7 +29,37 @@ float walkLerp = 0.0f;
 int levelEnemyCount = 5 + (2 * level);
 int WorldMap[50][50];
 
-static void DrawLevel(void);
+Model floorModel;
+Texture2D floorTexture;
+Model buildingModel;
+Model regularZombie;
+Model shooterZombie;
+Model crawlerZombie;
+Model bruteZombie;
+Model WallV;
+Model WallH;
+Model healthBoxModel;
+
+ModelAnimation *regularAnimations = nullptr;
+ModelAnimation *crawlerAnimations = nullptr;
+ModelAnimation *shooterAnimations = nullptr;
+ModelAnimation *bruteAnimations = nullptr;
+
+
+int regularAnimationCount = 0;
+int crawlerAnimationCount = 0;
+int shooterAnimationCount = 0;
+int bruteAnimationCount = 0;
+
+float regularFrame = 0.0f;
+float crawlerFrame = 0.0f;
+float shooterFrame = 0.0f;
+float bruteFrame = 0.0f;
+
+int zombieCurrentAnimation = 0;
+
+
+static void DrawLevel(float delta, bool minimap = false);
 static void UpdateCameraFPS(Camera *camera);
 static void UpdateBody(Player *body, float rot, char side, char forward, bool jumpPressed, bool crouchHold);
 void loadLevel(void);
@@ -36,6 +67,8 @@ void checkPlayerCollisions(Building& building);
 void checkCollisionEnemyWall(Building& building , Enemy& enemy);
 void CheckCollisionEnemyEnemy(Enemy& enemy1,Enemy&enemy2);
 void SpawnEnemies(void);
+void loadingScreen(void);
+void updateZombieAnimations(Model &model, ModelAnimation* animations, int animationCount,float& frame, float delta);
 
 int main(void)
 {
@@ -44,14 +77,40 @@ int main(void)
     const int screenHeight = 450;
     SetRandomSeed((unsigned int)time(nullptr));
     InitWindow(screenWidth, screenHeight, "Shoot");
+    loadingScreen();
+
+    Mesh WallVM = GenMeshCube(10,20,250);
+    Mesh WallHM = GenMeshCube(250,20,10);
+
+    WallV = LoadModelFromMesh(WallVM);
+    WallH = LoadModelFromMesh(WallHM);
+
+    buildingModel = LoadModel("assets/buildings.glb");
+    regularZombie = LoadModel("assets/zombie_brute.glb");
+    crawlerZombie = LoadModel("assets/zombie_ragged.glb");
+    bruteZombie = LoadModel("assets/zombie_butcher.glb");
+    shooterZombie = LoadModel("assets/zombie_red_hoodie.glb");
+    healthBoxModel = LoadModel("assets/healthBox.glb");
+    healthbox.model = healthBoxModel;
+    
+    regularAnimations = LoadModelAnimations("assets/zombie_brute.glb",&regularAnimationCount);
+    crawlerAnimations = LoadModelAnimations("assets/zombie_ragged.glb",&crawlerAnimationCount);
+    bruteAnimations = LoadModelAnimations("assets/zombie_butcher.glb",&bruteAnimationCount);
+    shooterAnimations = LoadModelAnimations("assets/zombie_red_hoodie.glb",&shooterAnimationCount);
+    floorTexture = LoadTexture("assets/grass.png"); 
+    Mesh floorMesh = GenMeshPlane(125.0f, 125.0f, 1, 1);
+
+    floorModel = LoadModelFromMesh(floorMesh);
+    SetTextureWrap(floorTexture, TEXTURE_WRAP_REPEAT);
+    floorModel.materials[0].maps[MATERIAL_MAP_DIFFUSE].texture = floorTexture;
+        
     RenderTexture2D screenPlayer = LoadRenderTexture(800, 450);
     RenderTexture2D topView = LoadRenderTexture(160,160);
     Shader flashlightShader = LoadShader(0, "flashlight.fs");
     Rectangle screenRect = {0, 0,800,-450};
     Rectangle miniMapRect = {0,0,160,-160};
 
-    Mesh gunMesh = GenMeshCube(0.3f, 0.3f, 0.8f);
-    Model gunModel = LoadModelFromMesh(gunMesh);
+    Model gunModel = LoadModel("assets/gun.glb");
     //two cameras one controls the mini map and the other controls the whole actual screen
     Camera camera = { 0 };
     camera.fovy = 60.0f;
@@ -75,11 +134,11 @@ int main(void)
     while (!WindowShouldClose()) 
        
     {
-        if (levelUp && !wasLevelUp)
-         {
-            EnableCursor();
-            wasLevelUp = true;
-        }
+    if (levelUp && !wasLevelUp)
+    {
+        EnableCursor();
+        wasLevelUp = true;
+    }
     else if (!levelUp && wasLevelUp)
         {
             DisableCursor();
@@ -107,7 +166,7 @@ int main(void)
             Vector3 rotationAxis = Vector3CrossProduct(defaultForward, viewForward);
             float rotationAngle = Vector3Angle(defaultForward, viewForward) * RAD2DEG;
             if (Vector3Length(rotationAxis) < 0.2f) {
-                rotationAxis = (Vector3){ 0.0f, 0.0f, 0.0f };
+                rotationAxis = (Vector3){ 0.0f, 1.0f, 0.0f };
             } 
             else {
                 rotationAxis = Vector3Normalize(rotationAxis);
@@ -115,6 +174,7 @@ int main(void)
             char sideway = (IsKeyDown(KEY_D) - IsKeyDown(KEY_A));
             char forward = (IsKeyDown(KEY_W) - IsKeyDown(KEY_S));
             player.crouching = IsKeyDown(KEY_LEFT_CONTROL);
+            gunDown = reloading ? true : false; 
             if(IsKeyPressed(KEY_T)){
                 for(int i = 0;i< MAXIMUM_ENEMIES;i++){
                     enemies[i].alive = false;
@@ -123,7 +183,15 @@ int main(void)
                 level++;
                 levelUp = true;
             }
+            if(IsKeyPressed(KEY_P)){
+                std::cout << player.position.x <<"," << player.position.z << std::endl;
+            }
             float delta = GetFrameTime();
+
+            updateZombieAnimations(regularZombie,regularAnimations,regularAnimationCount,regularFrame,delta);
+            updateZombieAnimations(crawlerZombie,crawlerAnimations,crawlerAnimationCount,crawlerFrame,delta);
+            updateZombieAnimations(shooterZombie,shooterAnimations,shooterAnimationCount,shooterFrame,delta);
+            updateZombieAnimations(bruteZombie,bruteAnimations,bruteAnimationCount,bruteFrame,delta);
             if (damageFlashing) {
                 damageFlash -= delta;
 
@@ -134,9 +202,9 @@ int main(void)
             }
             if(IsKeyPressed(KEY_R))player.bulletsShot = player.magSize;
             if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-                
+                if(player.reloadTime == player.maxReloadTime){
                 for (int i = 0; i < player.magSize; i++) {
-                    if (player.bulletsShot != player.magSize){
+                    if (player.bulletsShot < player.magSize){
                         if (!bullets[i].active) {
                             bullets[i].direction = Vector3Normalize(Vector3Subtract(camera.target, camera.position));
                             bullets[i].position = Vector3Add(gunPosition,Vector3Scale(bullets[i].direction, 1.0f));
@@ -147,18 +215,22 @@ int main(void)
                     }
             
 
-                }
+                    }
                 
+                }
             }
             if (player.bulletsShot == player.magSize){
                 if (player.reloadTime > 0){
                     player.reloadTime -= delta;
-                    gunDown = true;
+                    reloading = true;
                 }
                 else{
+                    for(int i = 0; i < player.magSize; i++){
+                        bullets[i].active = false;
+                    }
                     player.reloadTime = player.maxReloadTime;
                     player.bulletsShot = 0;
-                    gunDown = false;
+                    reloading = false;
                 }
             }
             
@@ -269,6 +341,7 @@ int main(void)
                     healthbox.isSpawned = true;
                     healthbox.position.x = x * 5.0f - 125.0f;
                     healthbox.position.z = z * 5.0f - 125.0f;
+                    
                 }
                 else{
                     healthbox.SpawnCounter += delta;
@@ -304,7 +377,7 @@ int main(void)
             miniMap.target = (Vector3){player.position.x,0.0f,player.position.z};
             if(!IsKeyDown(KEY_Z)){
                 UpdateCameraFPS(&camera);
-                if(!player.bulletsShot == player.magSize) gunDown=false;}
+            }
             else{
                 camera.up = (Vector3){1.0f,0.0f,0.0f};
                 camera.target = player.position;
@@ -317,14 +390,14 @@ int main(void)
             BeginTextureMode(screenPlayer);
                 ClearBackground(BLACK);
                 BeginMode3D(camera);
-                    DrawLevel();
+                    DrawLevel(delta);
                     if(!gunDown){
                         DrawModelEx(
                         gunModel,
                         gunPosition,
                         rotationAxis,
-                        rotationAngle,
-                        (Vector3){ 1.0f, 1.0f, 1.0f },
+                        rotationAngle + 180,
+                        (Vector3){ 3.0f, 3.0f, 3.0f },
                         DARKGRAY
                     );
                     }
@@ -334,7 +407,7 @@ int main(void)
             BeginTextureMode(topView);
                 ClearBackground(RAYWHITE);
                 BeginMode3D(miniMap);
-                    DrawLevel();
+                    DrawLevel(delta,true);
                     float angle = lookRotation.x;
 
                 Vector3 tip = {
@@ -389,6 +462,10 @@ int main(void)
     }
     UnloadShader(flashlightShader);
     UnloadModel(gunModel);
+    UnloadTexture(floorTexture);
+    UnloadModel(floorModel);
+    UnloadModel(regularZombie);
+    UnloadModel(buildingModel);
     CloseWindow();
     return 0;
 }
@@ -492,58 +569,57 @@ static void UpdateCameraFPS(Camera *camera)
     camera->target = Vector3Add(camera->position, pitch);
 }
 
-static void DrawLevel(void)
+static void DrawLevel(float delta,bool minimap)
 {
-    const int floorExtent = 25;
-    const float tileSize = 5.0f;
-    const Color tileColor1 = (Color){ 150, 200, 200, 255 };
+    
+    DrawModel(floorModel, (Vector3){-65.0f, 0, -65.0f}, 1.0f, WHITE);
+    DrawModel(floorModel, (Vector3){-65.0f, 0, 60.0f}, 1.0f, WHITE);
+    DrawModel(floorModel, (Vector3){60.0f, 0, -65.0f}, 1.0f, WHITE);
+    DrawModel(floorModel, (Vector3){60.0f, 0, 60.0f}, 1.0f, WHITE);
 
-    // Floor tiles
-    for (int y = -floorExtent; y < floorExtent; y++)
-    {
-        for (int x = -floorExtent; x < floorExtent; x++)
-        {
-            if ((y & 1) && (x & 1))
-            {
-                DrawPlane((Vector3){ x*tileSize, 0.0f, y*tileSize}, (Vector2){ tileSize, tileSize }, tileColor1);
-            }
-            else if (!(y & 1) && !(x & 1))
-            {
-                DrawPlane((Vector3){ x*tileSize, 0.0f, y*tileSize}, (Vector2){ tileSize, tileSize }, {2,150,240,255});
-            }
-        }
-    }
+    if(!minimap){
 
-    const Vector3 towerSize = (Vector3){ 16.0f, 32.0f, 16.0f };
-    const Color towerColor = (Color){ 150, 200, 200, 255 };
-    //draw enemies
-    for(int i = 0; i < MAXIMUM_ENEMIES;i++){
-        if((enemies[i].alive))enemies[i].draw();
-        Enemy& enemy = enemies[i];
-        if (enemy.species == enemyTypes::SHOOTER){
-            for(int i = 0; i < 10; i++){
-                if(enemy.enemyMag[i].active){
-                    DrawSphere(enemy.enemyMag[i].position,enemy.enemyMag[i].radius,ORANGE);
-                    if(CheckCollisionBoxSphere(player.box,enemy.enemyMag[i].position,enemy.enemyMag[i].radius)){
-                        player.HP -= enemy.enemyMag[i].damage;
+        for(int i = 0; i < MAXIMUM_ENEMIES;i++){
+            if((enemies[i].alive))enemies[i].draw();
+            Enemy& enemy = enemies[i];
+            if (enemy.species == enemyTypes::SHOOTER){
+                for(int i = 0; i < 10; i++){
+                    if(enemy.enemyMag[i].active){
+                        DrawSphere(enemy.enemyMag[i].position,enemy.enemyMag[i].radius,RED);
+                        if(CheckCollisionBoxSphere(player.box,enemy.enemyMag[i].position,enemy.enemyMag[i].radius)){
+                            player.HP -= enemy.enemyMag[i].damage;
+                        }
                     }
                 }
             }
         }
-    }
-    //draw bullets
-    for(int i = 0; i < player.magSize;i++){
-        if(bullets[i].active){
-        DrawSphere(bullets[i].position,bullets[i].radius,GOLD);
+        for(int i = 0; i < player.magSize;i++){
+            if(bullets[i].active){
+            DrawSphere(bullets[i].position,bullets[i].radius,GOLD);
+            }
+        }
+        for(int i = 0; i < MAXIMUM_BUILDINGS + BORDERS;i++){
+            buildings[i].draw();
+        }
+
+
+        if (healthbox.isSpawned){
+            healthbox.draw(delta);
         }
     }
-    for(int i = 0; i < MAXIMUM_BUILDINGS + BORDERS;i++){
-        buildings[i].draw();
-    }
+    else{
+        for(int i = 0; i < MAXIMUM_BUILDINGS + BORDERS;i++){
+            DrawCubeV(buildings[i].position,buildings[i].size,buildings[i].colour);
+        }
+        for (int i = 0; i < MAXIMUM_ENEMIES;i++){
+            if(!enemies[i].alive)continue;
+            DrawSphere(enemies[i].position,1.0f,enemies[i].colour);
 
-
-    if (healthbox.isSpawned){
-        healthbox.draw();
+        }
+        if (healthbox.isSpawned){
+            DrawCubeV(healthbox.position,healthbox.size,healthbox.colour);
+            
+        }
     }
 }
 
@@ -595,9 +671,11 @@ void checkPlayerCollisions(Building& building){
     }
 }
 
-void checkCollisionEnemyWall(Building& building , Enemy& enemy){
-    if (!CheckCollisionBoxes(enemy.box, building.box))return;
-    
+void checkCollisionEnemyWall(Building& building, Enemy& enemy)
+{
+    if (!CheckCollisionBoxes(enemy.box, building.box))
+        return;
+
     float overlapX = fminf(
         enemy.box.max.x - building.box.min.x,
         building.box.max.x - enemy.box.min.x
@@ -608,36 +686,50 @@ void checkCollisionEnemyWall(Building& building , Enemy& enemy){
         building.box.max.z - enemy.box.min.z
     );
 
-    
-    if (overlapX < overlapZ){
-    
-        if (enemy.position.x < building.position.x){
-            enemy.position.x = building.box.min.x - enemy.size.x / 2.0f;
-        }
-        else{
-            enemy.position.x = building.box.max.x + enemy.size.x / 2.0f;
-        }
-    }
-    else{
-        if (enemy.position.z < building.position.z){
-            enemy.position.z = building.box.min.z - enemy.size.z / 2.0f;
-        }
-        else{    
-            enemy.position.z = building.box.max.z + enemy.size.z / 2.0f;
-        }
-    }
-    enemy.box = {
+    // Push the enemy out along the axis with the least overlap.
+    if (overlapX < overlapZ)
     {
-        enemy.position.x - enemy.size.x / 2.0f,
-        enemy.position.y - enemy.size.y / 2.0f,
-        enemy.position.z - enemy.size.z / 2.0f
-    },
-    {
-        enemy.position.x + enemy.size.x / 2.0f,
-        enemy.position.y + enemy.size.y / 2.0f,
-        enemy.position.z + enemy.size.z / 2.0f
+        float enemyCenterX =
+            (enemy.box.min.x + enemy.box.max.x) * 0.5f;
+
+        float buildingCenterX =
+            (building.box.min.x + building.box.max.x) * 0.5f;
+
+        if (enemyCenterX < buildingCenterX)
+            enemy.position.x -= overlapX;
+        else
+            enemy.position.x += overlapX;
     }
-};
+    else
+    {
+        float enemyCenterZ =
+            (enemy.box.min.z + enemy.box.max.z) * 0.5f;
+
+        float buildingCenterZ =
+            (building.box.min.z + building.box.max.z) * 0.5f;
+
+        if (enemyCenterZ < buildingCenterZ)
+            enemy.position.z -= overlapZ;
+        else
+            enemy.position.z += overlapZ;
+    }
+
+    // Recalculate the model-based hitbox after resolving the collision.
+    enemy.box = enemy.GetBox();
+
+    // Refresh the separate enemy-spacing box too.
+    enemy.sepperationBox = {
+        {
+            enemy.position.x - (enemy.size.x + ENEMY_SEPPERATION) / 2.0f,
+            enemy.position.y - (enemy.size.y + ENEMY_SEPPERATION) / 2.0f,
+            enemy.position.z - (enemy.size.z + ENEMY_SEPPERATION) / 2.0f
+        },
+        {
+            enemy.position.x + (enemy.size.x + ENEMY_SEPPERATION) / 2.0f,
+            enemy.position.y + (enemy.size.y + ENEMY_SEPPERATION) / 2.0f,
+            enemy.position.z + (enemy.size.z + ENEMY_SEPPERATION) / 2.0f
+        }
+    };
 }
 
 void CheckCollisionEnemyEnemy(Enemy& enemy1,Enemy&enemy2){
@@ -673,18 +765,7 @@ void CheckCollisionEnemyEnemy(Enemy& enemy1,Enemy&enemy2){
             enemy1.position.z = enemy2.sepperationBox.max.z + enemy1.size.z / 2.0f;
         }
     }
-    enemy1.box = {
-        {
-            enemy1.position.x - enemy1.size.x / 2.0f,
-            enemy1.position.y - enemy1.size.y / 2.0f,
-            enemy1.position.z - enemy1.size.z / 2.0f
-        },
-        {
-            enemy1.position.x + enemy1.size.x / 2.0f,
-            enemy1.position.y + enemy1.size.y / 2.0f,
-            enemy1.position.z + enemy1.size.z / 2.0f
-        }
-    };
+    enemy1.box = enemy1.GetBox();
     enemy1.sepperationBox = (BoundingBox){
     {
     enemy1.position.x - (enemy1.size.x + ENEMY_SEPPERATION )/ 2,
@@ -729,21 +810,29 @@ void loadLevel(void){
                 float z = (row - 25) * TILE_SIZE;
 
                 Building newBuilding = Building((Vector3){x,10.0f,z},(Vector3){5.0f,20.0f,5.0f});
+                newBuilding.model = buildingModel;
                 buildings[currentIndex] = newBuilding;
                 currentIndex++;
             }
         }
     }
     Building wall1 = Building((Vector3){-132.5f,10.0f,-2.50f},{10.0f,20.0f,250.0f});
+    wall1.model = WallV;
     buildings[currentIndex] = wall1;
+    
     currentIndex++;
     Building wall2 = Building((Vector3){127.5f,10.0f,-2.50f},{10.0f,20.0f,250.0f});
+    wall2.model = WallV;
     buildings[currentIndex] = wall2;
+    
     currentIndex++;
-    Building wall3 = Building((Vector3){-2.5f,10.0f,-132.50f},{250.0f,20.0f,10.0f});
+    Building wall3 = Building((Vector3){-2.5f,10.0f,-132.5f},{250.0f,20.0f,10.0f});
+    wall3.model = WallH;
     buildings[currentIndex] = wall3;
+    
     currentIndex++;
     Building wall4 = Building((Vector3){-2.5f,10.0f,127.5f},{250.0f,20.0f,10.0f});
+    wall4.model = WallH;
     buildings[currentIndex] = wall4;
 
 }
@@ -752,7 +841,13 @@ void SpawnEnemies(void){
     levelEnemyCount = 5 + (2 * level);
     enemyTypes thisEnemy;
     float levelSpeed = 10.0f + (2.0f * level);
-    enemyChance = 100.0 - (5 * (level-1));
+    //calculating chances for each enemy
+    float progress = (float)(level - 1);
+    float regularChance  = fmaxf(10.0f,70.0f - 10.0f * progress);
+    float crawlerChance = fminf(30.0f, 15.0f + 2.5f * progress);
+    float bruteChance = fminf(30.0f, 10.0f + 3.75f * progress);
+    float shooterChance = 100.0f - regularChance - crawlerChance - bruteChance;
+
     if (levelEnemyCount > MAXIMUM_ENEMIES)
         levelEnemyCount = MAXIMUM_ENEMIES;
 
@@ -766,13 +861,15 @@ void SpawnEnemies(void){
             fabsf(player.position.z - z) <= 20
         );
         int DiceRoll = GetRandomValue(1,100);
-        if(DiceRoll <= enemyChance){
+
+
+        if(DiceRoll <= regularChance){
             thisEnemy = enemyTypes::REGULAR;
         }
-        else if(DiceRoll <= enemyChance + 10){
+        else if(DiceRoll <= regularChance + crawlerChance){
             thisEnemy = enemyTypes::CRAWLER;
         }
-        else if(DiceRoll <= enemyChance + 20){
+        else if(DiceRoll <= regularChance + crawlerChance + bruteChance){
             thisEnemy= enemyTypes::BRUTE;
         }
         else{
@@ -781,6 +878,21 @@ void SpawnEnemies(void){
 
         Enemy newEnemy((Vector3){x, 0, z},thisEnemy);
         newEnemy.speed = levelSpeed;
+        switch(newEnemy.species){
+            case enemyTypes::REGULAR:
+                newEnemy.model = regularZombie;
+                break;
+            case enemyTypes::SHOOTER:
+                newEnemy.model = shooterZombie;
+                break;
+            case enemyTypes::CRAWLER:
+                newEnemy.model = crawlerZombie;
+                break;
+            case enemyTypes::BRUTE:
+                newEnemy.model = bruteZombie;
+                break;
+        }
+        
         if(newEnemy.species == enemyTypes::BRUTE || newEnemy.species == enemyTypes::SHOOTER){
             newEnemy.speed /= 2;
         }
@@ -790,4 +902,26 @@ void SpawnEnemies(void){
 
     enemyCount = levelEnemyCount;
 
+}
+
+void loadingScreen(void){
+    BeginDrawing();
+    ClearBackground(BLACK);
+    DrawText("LOADING...",320,200,24,RED);
+    EndDrawing();
+}
+
+void updateZombieAnimations(Model &model, ModelAnimation* animations, int animationCount,float& frame, float delta){
+    if(animations == nullptr || animationCount <= 0)return;
+     int index = 0;
+     ModelAnimation anim = animations[index];
+
+     if(anim.keyframeCount <= 0)return;
+     frame += 24.0f*delta;
+
+     if(frame >= anim.keyframeCount){
+        frame = 0.0f;
+     }
+
+     UpdateModelAnimation(model,anim,(int)frame);
 }

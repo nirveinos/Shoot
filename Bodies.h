@@ -17,15 +17,16 @@ class Body{
         Vector3 size;
         BoundingBox box;
         Color colour = BLACK;
+        Model model;
     Body();
-    void draw(void);
+    virtual void draw(void);
 };      
 
 class Building : public Body{
     public:
         Building();
         Building(Vector3 position,Vector3 size);
-
+        void draw(void) override;
 
 };
 
@@ -74,14 +75,22 @@ class Player : public Body{
 class Enemy : public Body{
     public:
         Vector3 direction;
+        Vector3 toPlayer;
+        Vector3 rotationAxis = {0.0f,1.0f,0.0f};
         float speed = 10.0f;
         bool alive = true;
+        float angle;
         BoundingBox sepperationBox;
         Vector3 awaydirection = {0,0,0};
         float damagePerSecond = 5.0f;
         bool activated = true;
         float HP = 20;
+        ModelAnimation *animations = nullptr;
+        int animationCount = 0;
+        int currentAnimation = 0;
+        float animationFrame = 0.0f;
         enemyTypes species;
+
 
         //for shooter
         float bulletTimer = 0.0f;
@@ -91,9 +100,10 @@ class Enemy : public Body{
     Enemy();
     Enemy(Vector3 Nposition, enemyTypes type);
 
-    
+    BoundingBox GetBox(void);
     void MoveTowardsPlayer(Player& player); 
     void Damage(float amt);
+    void draw(void) override;
 };
 
 
@@ -102,7 +112,9 @@ class HealthBox : public Body{
         bool isSpawned = false;
         float SpawnCounter = 0.0f;
         float SpawnInterval = 10.0f;
+        float angle = 0.0f;
         HealthBox();
+        void draw(float delta);
 };
 
 extern Enemy enemies[MAXIMUM_ENEMIES];

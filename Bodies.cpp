@@ -30,7 +30,11 @@ Building::Building(Vector3 position,Vector3 size){
         position.z + (size.z/2)}
     };
 }
-
+void Building::draw(void){
+    Vector3 modelPosition = position;
+    modelPosition.y -= 12;
+    DrawModelEx(model,modelPosition,(Vector3){0.0f,1.0f,0.0f},0.0f,(Vector3){1.0f,4.0f,1.0f},colour);
+}
 
 
 Building buildings[MAXIMUM_BUILDINGS + BORDERS];
@@ -98,12 +102,12 @@ Enemy::Enemy(Vector3 Nposition, enemyTypes type){
     size = {2.0f,2.0f,2.0f};
     switch(type){
         case enemyTypes::CRAWLER:
-            position.y = -1.0f;
+            position.y = 0.0f;
             activated = false;
             colour = (Color){0,0,0,0};
             break;
         case enemyTypes::BRUTE:
-            size.y = 4;
+            size.y = 2;
             position.y = 0.0f + (size.y/2);
             HP = 40;
             damagePerSecond = 5.0f;
@@ -149,33 +153,38 @@ Enemy::Enemy(Vector3 Nposition, enemyTypes type){
 void Enemy::MoveTowardsPlayer(Player& player)
 {   
     if(alive){
+        
         float dt = GetFrameTime();
 
-        Vector3 toPlayer = Vector3Subtract(player.position, position);
+        toPlayer = Vector3Subtract(player.position, position);
         toPlayer.y = 0.0f;
-
         float distanceToPlayer = Vector3Length(toPlayer);
         //for crawlers
         if(!activated){
-            if(position.y >= 1.0f){
+            rotationAxis = (Vector3){1.0f,0.0f,0.0f};
+            if(position.y >= 2.0f){
                 position.y = 1.0f;
                 activated = true;
+                rotationAxis = {0.0f,1.0f,0.0f};
                 return;
             }
             else{
                 if(distanceToPlayer < 25.0){
                     position.y += (speed/12.0f) * dt;
+                    angle += (speed/12.0f) * dt * 45;
                     colour = GREEN;
                     return;
                 }
-                else if(position.y > -1.0f){
+                else if(position.y > 0.0f){
                     position.y += 0.5 * dt;
+                    angle += (speed/12.0f) * dt * 45;
                     return;
                 }
+                angle = 270.0f;
                 return;
             }
         }
-
+        angle = atan2f(toPlayer.x, toPlayer.z) * RAD2DEG;
         if (distanceToPlayer < 0.5f){
             direction = {0.0f, 0.0f, 0.0f};
             return;
@@ -195,8 +204,16 @@ void Enemy::MoveTowardsPlayer(Player& player)
                 break;
             }
         }
-
-        
+        if (species == enemyTypes::SHOOTER)
+        {
+            for (int i = 0; i < 10; i++)
+            {
+                if (enemyMag[i].active)
+                {
+                    enemyMag[i].Update();
+                }
+            }
+        }   
         if(blocked)
         {
             if(distanceToPlayer > 75.0f)return;
@@ -256,13 +273,6 @@ void Enemy::MoveTowardsPlayer(Player& player)
         else{
             if (species == enemyTypes::SHOOTER)
             {
-                for (int i = 0; i < 10; i++)
-                {
-                    if (enemyMag[i].active)
-                    {
-                        enemyMag[i].Update();
-                    }
-                }
                 if (distanceToPlayer > 50.0f)
                 {
                     // Approach the player until within shooting range
@@ -278,18 +288,21 @@ void Enemy::MoveTowardsPlayer(Player& player)
 
                     if (bulletTimer >= shootInterval)
                     {
+                        int active = 0;
                         for (int i = 0; i < 10; i++)
-                        {
+                        {   
                             if (!enemyMag[i].active)
                             {
                                 enemyMag[i].active = true;
                                 enemyMag[i].position = position;
                                 enemyMag[i].direction = Vector3Normalize(directDirection);
                                 enemyMag[i].speed = 60.0f;
+                                enemyMag[i].damage = 10.0f;
 
                                 bulletTimer = 0.0f;
                                 break;
                             }
+                            
                         }
                     }
                 }
@@ -305,18 +318,7 @@ void Enemy::MoveTowardsPlayer(Player& player)
         position.x += direction.x * speed * dt;
         position.z += direction.z * speed * dt;
 
-        box = {
-            {
-                position.x - size.x / 2,
-                position.y - size.y / 2,
-                position.z - size.z / 2
-            },
-            {
-                position.x + size.x / 2,
-                position.y + size.y / 2,
-                position.z + size.z / 2
-            }
-        };
+        box = GetBox();
 
         sepperationBox = {
             {
@@ -338,11 +340,56 @@ void Enemy::Damage(float amt){
     HP -= amt;
     if(HP <= 0.0f){
         HP = 0.0f;
+        if(species == enemyTypes::SHOOTER){
+            for(int i = 0; i < 10;i++){
+                enemyMag[i].active = false;
+            }
+        }
         alive = false;
     }
 }
 
+void Enemy::draw() {
+    Vector3 drawPos = {position.x,position.y - (size.y / 2.0f),position.z};
 
+    if (!activated) {
+        drawPos.y = position.y - size.y;
+    }
+
+    // Play the current animation
+    if (animations != nullptr && animationCount > 0 && currentAnimation >= 0 && currentAnimation < animationCount) {
+
+        ModelAnimation anim = animations[currentAnimation];
+
+        if (anim.keyframeCount > 0) {
+            animationFrame += 24.0f * GetFrameTime();
+
+            if (animationFrame >= anim.keyframeCount) {
+                animationFrame = 0.0f;
+            }
+
+            UpdateModelAnimation(model,anim,(int)animationFrame);
+        }
+    }
+
+    DrawModelEx(
+        model,
+        drawPos,
+        rotationAxis,
+        angle,
+        size,
+        WHITE
+    );
+}
+
+BoundingBox Enemy::GetBox(void){
+    BoundingBox box = GetModelBoundingBox(model);
+
+    Vector3 min = {position.x + box.min.x * size.x, position.y + box.min.y * size.y, position.z + box.min.z * size.z};
+    Vector3 max = {position.x + box.max.x * size.x, position.y + box.max.y * size.y, position.z + box.max.z * size.z};
+
+    return (BoundingBox){min,max};
+}
 //player functions   
 Player::Player(){
     size = (Vector3){2.0f,2.0f,2.0f};
@@ -373,4 +420,9 @@ HealthBox::HealthBox(){
     position = (Vector3){0.0f,1.0f,0.0f};
     size = (Vector3){2.0f,2.0f,2.0f};
     colour = (Color)PURPLE;
+}
+
+void HealthBox::draw(float delta){
+    angle += 90 * delta;
+    DrawModelEx(model,position,(Vector3){0.0f,1.0f,0.0f},angle,(Vector3){1.0f,1.0f,1.0f},GREEN);
 }
