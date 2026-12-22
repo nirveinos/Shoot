@@ -1,5 +1,10 @@
 # Shoot
 
+HOW YOU CAN TRY IT:
+download the  zip file of shooter.zip
+extract the files
+then click on main.exe
+(I tried to make a browser version but since its 3d and it has a bunch of models it was quite hard so this is the best way i think)
 
 This is my FPS game to learn raylib
 I am going to make a bigger project with raylib so i made this game to learn about it and its different funcions
